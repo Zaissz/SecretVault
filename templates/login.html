@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>SecretVault - Login</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 32px; border-radius: 12px; width: 100%; max-width: 360px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+        h2 { margin-top: 0; text-align: center; color: #38bdf8; }
+        label { display: block; font-size: 0.9rem; color: #cbd5e1; margin-bottom: 4px; }
+        input { width: 100%; padding: 10px; margin-bottom: 16px; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
+        input:focus { outline: none; border-color: #38bdf8; }
+        button { width: 100%; padding: 12px; background: #38bdf8; color: #0f172a; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; }
+        button:hover { background: #0ea5e9; }
+        .error { background: #7f1d1d; color: #fecaca; padding: 10px; border-radius: 6px; margin-bottom: 16px; font-size: 0.9rem; text-align: center; }
+        .link { text-align: center; margin-top: 16px; font-size: 0.9rem; color: #94a3b8; }
+        .link a { color: #38bdf8; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h2>SecretVault</h2>
+
+        {% if error %}
+            <div class="error">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" action="/login">
+            <label>Benutzername</label>
+            <input type="text" name="username" required>
+
+            <label>Passwort</label>
+            <input type="password" name="password" required>
+
+            <button type="submit">Einloggen</button>
+        </form>
+
+        <div class="link">
+            Noch kein Account? <a href="/register">Hier registrieren</a>
+<div class="link">
+            <a href="/forgot-password">Passwort vergessen?</a><br><br>
+            Noch kein Account? <a href="/register">Hier registrieren</a>
+        </div>
+</body>
+</html>

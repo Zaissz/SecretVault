@@ -1,0 +1,714 @@
+import html
+import re
+import secrets
+import sqlite3
+from datetime import datetime
+from html.parser import HTMLParser
+from flask import Flask, render_template, request, redirect, session
+from werkzeug.security import generate_password_hash, check_password_hash
+
+app = Flask(__name__)
+app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.secret_key = secrets.token_hex(32)
+
+
+# --- SCHUTZ GEGEN STORED XSS (HTML-Sanitizer) ---
+ALLOWED_TAGS = {
+    "p", "br", "b", "strong", "i", "em", "u", "s", "strike",
+    "ul", "ol", "li", "h1", "h2", "h3", "div", "span", "font",
+}
+VOID_TAGS = {"br"}
+ALLOWED_ATTRS = {"style", "color", "face", "size"}
+ALLOWED_CSS_PROPS = {
+    "color", "background-color", "text-align",
+    "font-weight", "font-style", "text-decoration",
+}
+
+
+def sanitize_style(style_val):
+    safe_parts = []
+    for part in style_val.split(";"):
+        if ":" in part:
+            prop, val = part.split(":", 1)
+            prop = prop.strip().lower()
+            val = val.strip()
+            if (
+                prop in ALLOWED_CSS_PROPS
+                and "url(" not in val.lower()
+                and "expression" not in val.lower()
+            ):
+                safe_parts.append(f"{prop}: {html.escape(val, quote=True)}")
+    return "; ".join(safe_parts)
+
+
+class HTMLSanitizer(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.output = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in {"script", "style"}:
+            self.skip_depth += 1
+            return
+        if self.skip_depth > 0 or tag not in ALLOWED_TAGS:
+            return
+
+        clean_attrs = []
+        for attr, val in attrs:
+            attr = attr.lower()
+            if attr not in ALLOWED_ATTRS or val is None:
+                continue
+            if attr == "style":
+                clean_style = sanitize_style(val)
+                if clean_style:
+                    clean_attrs.append(f'style="{clean_style}"')
+            else:
+                clean_attrs.append(f'{attr}="{html.escape(val, quote=True)}"')
+
+        attr_str = (" " + " ".join(clean_attrs)) if clean_attrs else ""
+        self.output.append(f"<{tag}{attr_str}>")
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in {"script", "style"}:
+            if self.skip_depth > 0:
+                self.skip_depth -= 1
+            return
+        if self.skip_depth == 0 and tag in ALLOWED_TAGS and tag not in VOID_TAGS:
+            self.output.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if self.skip_depth == 0:
+            self.output.append(html.escape(data))
+
+
+def sanitize_html(raw_html):
+    if not raw_html:
+        return ""
+    parser = HTMLSanitizer()
+    parser.feed(raw_html)
+    return "".join(parser.output)
+
+
+# --- PASSWORT-RICHTLINIE & ZUGRIFFSPRÜFUNG ---
+def is_valid_password(password):
+    """Prüft: mind. 12 Zeichen, 1 Großbuchstabe, 1 Zahl, 1 Sonderzeichen."""
+    if len(password) < 12:
+        return False
+    if not re.search(r"[A-Z]", password):
+        return False
+    if not re.search(r"[0-9]", password):
+        return False
+    if not re.search(r"[^A-Za-z0-9\s]", password):
+        return False
+    return True
+
+
+def get_note_access(cursor, note_id, user_id):
+    """Gibt 'owner', 'edit', 'read' oder None zurück."""
+    cursor.execute("SELECT user_id, folder_id FROM notes WHERE id = ?", (note_id,))
+    row = cursor.fetchone()
+    if not row:
+        return None
+
+    note_owner_id, folder_id = row
+    if note_owner_id == user_id:
+        return "owner"
+
+    if folder_id:
+        cursor.execute("SELECT user_id FROM folders WHERE id = ?", (folder_id,))
+        folder_row = cursor.fetchone()
+        if folder_row and folder_row[0] == user_id:
+            return "edit"
+
+        cursor.execute(
+            "SELECT permission FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
+            (folder_id, user_id),
+        )
+        share_row = cursor.fetchone()
+        if share_row and share_row[0] in ("read", "edit"):
+            return share_row[0]
+
+    return None
+
+
+def init_db():
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute("""CREATE TABLE IF NOT EXISTS users 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  username TEXT,
+                  email TEXT,
+                  password TEXT,
+                  reset_token TEXT)""")
+    c.execute("""CREATE TABLE IF NOT EXISTS folders 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  user_id INTEGER,
+                  name TEXT)""")
+    try:
+        c.execute("ALTER TABLE folders ADD COLUMN color TEXT DEFAULT '#38bdf8'")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE folders ADD COLUMN icon TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+
+    c.execute("""CREATE TABLE IF NOT EXISTS notes 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  user_id INTEGER,
+                  folder_id INTEGER,
+                  title TEXT,
+                  content TEXT)""")
+    try:
+        c.execute("ALTER TABLE notes ADD COLUMN created_by TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE notes ADD COLUMN updated_by TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+
+    c.execute("""CREATE TABLE IF NOT EXISTS folder_shares 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  folder_id INTEGER,
+                  shared_with_user_id INTEGER,
+                  permission TEXT)""")
+
+    c.execute("""CREATE TABLE IF NOT EXISTS note_history 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  note_id INTEGER,
+                  username TEXT,
+                  action TEXT,
+                  content TEXT,
+                  created_at TEXT)""")
+
+    c.execute("SELECT COUNT(*) FROM users")
+    if c.fetchone()[0] == 0:
+        c.execute(
+            "INSERT INTO users (username, email, password) VALUES (?, ?, ?)",
+            ("admin", "admin@vault.local", generate_password_hash("SuperGeheim99!")),
+        )
+        c.execute(
+            "INSERT INTO users (username, email, password) VALUES (?, ?, ?)",
+            ("gast", "gast@vault.local", generate_password_hash("GastPasswort99!")),
+        )
+        c.execute(
+            "INSERT INTO notes (user_id, folder_id, title, content, created_by, updated_by) VALUES (1, NULL, 'Top Secret', 'FLAG{admin_geheimnis_123}', 'admin', 'admin')"
+        )
+        c.execute(
+            "INSERT INTO notes (user_id, folder_id, title, content, created_by, updated_by) VALUES (2, NULL, 'Willkommen', 'Das ist deine erste eigene Notiz.', 'gast', 'gast')"
+        )
+        conn.commit()
+    conn.close()
+
+
+@app.route("/")
+def index():
+    if "user_id" in session:
+        return redirect("/dashboard")
+    return redirect("/login")
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    error = None
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        password = request.form["password"]
+
+        conn = sqlite3.connect("database.db")
+        c = conn.cursor()
+        # PATCH 1: Parametrisierte Abfrage gegen SQL-Injection
+        c.execute("SELECT id, username, email, password FROM users WHERE username = ?", (username,))
+        user = c.fetchone()
+
+        valid = False
+        if user:
+            stored_pw = user[3]
+            if stored_pw.startswith(("scrypt:", "pbkdf2:")):
+                valid = check_password_hash(stored_pw, password)
+            else:
+                valid = (stored_pw == password)
+                if valid:
+                    c.execute(
+                        "UPDATE users SET password = ? WHERE id = ?",
+                        (generate_password_hash(password), user[0]),
+                    )
+                    conn.commit()
+
+        conn.close()
+
+        if valid:
+            session["user_id"] = user[0]
+            session["username"] = user[1]
+            return render_template("login_success.html", username=user[1])
+        else:
+            error = "Falscher Benutzername oder falsches Passwort!"
+
+    return render_template("login.html", error=error)
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    error = None
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        email = request.form["email"].strip()
+        password = request.form["password"]
+
+        if not is_valid_password(password):
+            error = "Passwort zu schwach! Mind. 12 Zeichen, 1 Großbuchstabe, 1 Zahl und 1 Sonderzeichen."
+        else:
+            conn = sqlite3.connect("database.db")
+            c = conn.cursor()
+            c.execute("SELECT id FROM users WHERE username = ? OR email = ?", (username, email))
+            if c.fetchone():
+                error = "Benutzername oder E-Mail ist bereits vergeben!"
+            else:
+                hashed_pw = generate_password_hash(password)
+                c.execute(
+                    "INSERT INTO users (username, email, password) VALUES (?, ?, ?)",
+                    (username, email, hashed_pw),
+                )
+                user_id = c.lastrowid
+                conn.commit()
+                conn.close()
+
+                session["user_id"] = user_id
+                session["username"] = username
+                return render_template("register_success.html", username=username)
+            conn.close()
+
+    return render_template("register.html", error=error)
+
+
+@app.route("/forgot-password", methods=["GET", "POST"])
+def forgot_password():
+    message = None
+    if request.method == "POST":
+        username = request.form["username"].strip()
+        email = request.form["email"].strip()
+        conn = sqlite3.connect("database.db")
+        c = conn.cursor()
+        c.execute(
+            "SELECT id FROM users WHERE username = ? AND email = ?",
+            (username, email),
+        )
+        user = c.fetchone()
+
+        if user:
+            token = secrets.token_urlsafe(24)
+            c.execute("UPDATE users SET reset_token = ? WHERE id = ?", (token, user[0]))
+            conn.commit()
+            print(f"\n[SIMULIERTE E-MAIL] Reset-Link für {username} ({email}):")
+            print(f"http://127.0.0.1:5000/reset-password/{token}\n")
+
+        conn.close()
+        message = "Falls Benutzername und E-Mail zusammenpassen, wurde ein Reset-Link generiert (schau ins Terminal)."
+
+    return render_template("forgot_password.html", message=message)
+
+
+@app.route("/reset-password/<token>", methods=["GET", "POST"])
+def reset_password(token):
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute("SELECT id FROM users WHERE reset_token = ?", (token,))
+    user = c.fetchone()
+
+    if not user:
+        conn.close()
+        return "Ungültiger oder abgelaufener Reset-Link. <a href='/login'>Zum Login</a>"
+
+    error = None
+    if request.method == "POST":
+        new_password = request.form["password"]
+        if not is_valid_password(new_password):
+            error = "Passwort zu schwach! Mind. 12 Zeichen, 1 Großbuchstabe, 1 Zahl und 1 Sonderzeichen."
+        else:
+            hashed_pw = generate_password_hash(new_password)
+            c.execute(
+                "UPDATE users SET password = ?, reset_token = NULL WHERE id = ?",
+                (hashed_pw, user[0]),
+            )
+            conn.commit()
+            conn.close()
+            return redirect("/login")
+
+    conn.close()
+    return render_template("reset_password.html", error=error, token=token)
+
+
+@app.route("/create-folder", methods=["POST"])
+def create_folder():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    name = request.form["name"].strip()
+    if name:
+        conn = sqlite3.connect("database.db")
+        c = conn.cursor()
+        c.execute(
+            "INSERT INTO folders (user_id, name) VALUES (?, ?)",
+            (session["user_id"], name),
+        )
+        conn.commit()
+        conn.close()
+
+    return redirect("/dashboard")
+
+
+@app.route("/folder-style/<int:folder_id>", methods=["POST"])
+def update_folder_style(folder_id):
+    if "user_id" not in session:
+        return "", 401
+
+    data = request.get_json() or {}
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    if "color" in data:
+        c.execute(
+            "UPDATE folders SET color = ? WHERE id = ? AND user_id = ?",
+            (data["color"], folder_id, session["user_id"]),
+        )
+    if "icon" in data:
+        c.execute(
+            "UPDATE folders SET icon = ? WHERE id = ? AND user_id = ?",
+            (data["icon"], folder_id, session["user_id"]),
+        )
+
+    conn.commit()
+    conn.close()
+    return "", 204
+
+
+@app.route("/share-folder/<int:folder_id>", methods=["POST"])
+def share_folder(folder_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    target_username = request.form["username"].strip()
+    permission = request.form.get("permission", "read")
+    if permission not in ("read", "edit"):
+        permission = "read"
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    c.execute("SELECT id FROM folders WHERE id = ? AND user_id = ?", (folder_id, session["user_id"]))
+    if not c.fetchone():
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diesen Ordner zu teilen.",
+        ), 403
+
+    c.execute("SELECT id FROM users WHERE username = ?", (target_username,))
+    target = c.fetchone()
+    if target and target[0] != session["user_id"]:
+        c.execute(
+            "SELECT id FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
+            (folder_id, target[0]),
+        )
+        existing = c.fetchone()
+        if existing:
+            c.execute("UPDATE folder_shares SET permission = ? WHERE id = ?", (permission, existing[0]))
+        else:
+            c.execute(
+                "INSERT INTO folder_shares (folder_id, shared_with_user_id, permission) VALUES (?, ?, ?)",
+                (folder_id, target[0], permission),
+            )
+        conn.commit()
+
+    conn.close()
+    return redirect(f"/dashboard?folder={folder_id}")
+
+
+@app.route("/unshare-folder/<int:folder_id>/<int:target_user_id>", methods=["POST"])
+def unshare_folder(folder_id, target_user_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    # Nur der Ordner-Eigentümer darf Freigaben entziehen
+    c.execute("SELECT id FROM folders WHERE id = ? AND user_id = ?", (folder_id, session["user_id"]))
+    if not c.fetchone():
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um Freigaben dieses Ordners zu verwalten.",
+        ), 403
+
+    c.execute(
+        "DELETE FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
+        (folder_id, target_user_id),
+    )
+    conn.commit()
+    conn.close()
+    return redirect(f"/dashboard?folder={folder_id}")
+
+
+@app.route("/dashboard", methods=["GET", "POST"])
+def dashboard():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    active_folder = request.args.get("folder", type=int)
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    if request.method == "POST":
+        title = request.form["title"].strip()
+        content = sanitize_html(request.form["content"])
+        folder_id = request.form.get("folder_id", type=int) or None
+
+        if folder_id:
+            c.execute("SELECT user_id FROM folders WHERE id = ?", (folder_id,))
+            f_row = c.fetchone()
+            allowed_target = bool(f_row and f_row[0] == session["user_id"])
+            if not allowed_target:
+                c.execute(
+                    "SELECT permission FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
+                    (folder_id, session["user_id"]),
+                )
+                s_row = c.fetchone()
+                allowed_target = bool(s_row and s_row[0] == "edit")
+            if not allowed_target:
+                conn.close()
+                return render_template(
+                    "error_403.html",
+                    message="Sie haben keine Schreibberechtigung für diesen Ordner.",
+                ), 403
+
+        now = datetime.now().strftime("%d.%m.%Y %H:%M")
+        c.execute(
+            "INSERT INTO notes (user_id, folder_id, title, content, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)",
+            (session["user_id"], folder_id, title, content, session["username"], session["username"]),
+        )
+        note_id = c.lastrowid
+        c.execute(
+            "INSERT INTO note_history (note_id, username, action, content, created_at) VALUES (?, ?, ?, ?, ?)",
+            (note_id, session["username"], "Erstellt", content, now),
+        )
+        conn.commit()
+        conn.close()
+        if folder_id:
+            return redirect(f"/dashboard?folder={folder_id}")
+        return redirect("/dashboard")
+
+    c.execute("SELECT id, name, color, icon FROM folders WHERE user_id = ?", (session["user_id"],))
+    folders = c.fetchall()
+
+    c.execute(
+        """SELECT f.id, f.name, f.color, f.icon, fs.permission, u.username
+           FROM folder_shares fs
+           JOIN folders f ON fs.folder_id = f.id
+           JOIN users u ON f.user_id = u.id
+           WHERE fs.shared_with_user_id = ?""",
+        (session["user_id"],),
+    )
+    shared_folders = c.fetchall()
+
+    active_folder_name = None
+    active_folder_color = "#38bdf8"
+    active_folder_icon = ""
+    is_folder_owner = False
+    can_edit_folder = True
+    folder_owner_name = ""
+    folder_shares_list = []
+
+    if active_folder:
+        for f in folders:
+            if f[0] == active_folder:
+                active_folder_name = f[1]
+                active_folder_color = f[2] or "#38bdf8"
+                active_folder_icon = f[3] or ""
+                is_folder_owner = True
+                can_edit_folder = True
+                break
+
+        if not is_folder_owner:
+            for sf in shared_folders:
+                if sf[0] == active_folder:
+                    active_folder_name = sf[1]
+                    active_folder_color = sf[2] or "#38bdf8"
+                    active_folder_icon = sf[3] or ""
+                    can_edit_folder = sf[4] == "edit"
+                    break
+
+        if active_folder_name is None:
+            conn.close()
+            return render_template(
+                "error_403.html",
+                message="Sie haben keine Berechtigung, um diesen Ordner zu öffnen.",
+            ), 403
+
+        # Eigentümer und alle freigegebenen Mitglieder für diesen Ordner laden
+        c.execute(
+            "SELECT u.username FROM folders f JOIN users u ON f.user_id = u.id WHERE f.id = ?",
+            (active_folder,),
+        )
+        owner_row = c.fetchone()
+        folder_owner_name = owner_row[0] if owner_row else ""
+
+        c.execute(
+            """SELECT u.id, u.username, fs.permission
+               FROM folder_shares fs
+               JOIN users u ON fs.shared_with_user_id = u.id
+               WHERE fs.folder_id = ?""",
+            (active_folder,),
+        )
+        folder_shares_list = c.fetchall()
+
+    if active_folder:
+        c.execute(
+            "SELECT id, title, content, created_by, updated_by FROM notes WHERE folder_id = ?",
+            (active_folder,),
+        )
+    else:
+        c.execute(
+            "SELECT id, title, content, created_by, updated_by FROM notes WHERE user_id = ?",
+            (session["user_id"],),
+        )
+    raw_notes = c.fetchall()
+    conn.close()
+
+    notes = [
+        (n[0], n[1], sanitize_html(n[2]), n[3], n[4])
+        for n in raw_notes
+    ]
+
+    return render_template(
+        "dashboard.html",
+        username=session["username"],
+        notes=notes,
+        folders=folders,
+        shared_folders=shared_folders,
+        active_folder=active_folder,
+        active_folder_name=active_folder_name,
+        active_folder_color=active_folder_color,
+        active_folder_icon=active_folder_icon,
+        is_folder_owner=is_folder_owner,
+        can_edit_folder=can_edit_folder,
+        folder_owner_name=folder_owner_name,
+        folder_shares_list=folder_shares_list,
+    )
+
+
+@app.route("/note/<int:note_id>", methods=["GET", "POST"])
+def view_note(note_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    # PATCH 2: Serverseitige Berechtigungsprüfung gegen IDOR
+    access = get_note_access(c, note_id, session["user_id"])
+    if not access:
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diese Notiz zu öffnen.",
+        ), 403
+
+    can_edit = access in ("owner", "edit")
+    saved = False
+
+    if request.method == "POST":
+        if not can_edit:
+            conn.close()
+            return render_template(
+                "error_403.html",
+                message="Sie haben keine Berechtigung, um diese Notiz zu bearbeiten.",
+            ), 403
+
+        title = request.form["title"].strip()
+        # PATCH 3: HTML-Inhalt bereinigen
+        content = sanitize_html(request.form["content"])
+        now = datetime.now().strftime("%d.%m.%Y %H:%M")
+
+        c.execute(
+            "UPDATE notes SET title = ?, content = ?, updated_by = ? WHERE id = ?",
+            (title, content, session["username"], note_id),
+        )
+        c.execute(
+            "INSERT INTO note_history (note_id, username, action, content, created_at) VALUES (?, ?, ?, ?, ?)",
+            (note_id, session["username"], "Bearbeitet", content, now),
+        )
+        conn.commit()
+        saved = True
+
+    c.execute(
+        "SELECT id, title, content, user_id, folder_id, created_by, updated_by FROM notes WHERE id = ?",
+        (note_id,),
+    )
+    raw_note = c.fetchone()
+    note = (
+        raw_note[0],
+        raw_note[1],
+        sanitize_html(raw_note[2]),
+        raw_note[3],
+        raw_note[4],
+        raw_note[5],
+        raw_note[6],
+    )
+
+    c.execute(
+        "SELECT username, action, content, created_at FROM note_history WHERE note_id = ? ORDER BY id DESC",
+        (note_id,),
+    )
+    raw_history = c.fetchall()
+    history = [
+        (h[0], h[1], sanitize_html(h[2]), h[3])
+        for h in raw_history
+    ]
+    conn.close()
+
+    return render_template("note_editor.html", note=note, saved=saved, can_edit=can_edit, history=history)
+
+
+@app.route("/delete-note/<int:note_id>", methods=["POST"])
+def delete_note(note_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    folder_id = request.form.get("folder_id")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    # PATCH 2: Nur Eigentümer oder Nutzer mit vollem Ordnerzugriff dürfen löschen
+    access = get_note_access(c, note_id, session["user_id"])
+    if access not in ("owner", "edit"):
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diese Notiz zu löschen.",
+        ), 403
+
+    c.execute("DELETE FROM note_history WHERE note_id = ?", (note_id,))
+    c.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+    conn.commit()
+    conn.close()
+
+    if folder_id:
+        return redirect(f"/dashboard?folder={folder_id}")
+    return redirect("/dashboard")
+
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect("/login")
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="0.0.0.0", port=5000, debug=False)

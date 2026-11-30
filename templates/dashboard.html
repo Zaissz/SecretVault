@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecretVault - Dashboard</title>
+    <script>
+        if (localStorage.getItem("sidebarOpen") === "true") {
+            document.documentElement.classList.add("sidebar-open");
+        }
+        if (localStorage.getItem("theme") === "light") {
+            document.documentElement.classList.add("light-mode");
+        }
+    </script>
+    <style>
+        :root {
+            --bg-body: #0f172a;
+            --bg-surface: #1e293b;
+            --bg-hover: #334155;
+            --border-color: #334155;
+            --border-strong: #475569;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --text-muted: #94a3b8;
+            --accent: #38bdf8;
+            --accent-hover: #0ea5e9;
+            --accent-text: #0f172a;
+            --danger: #f87171;
+            --danger-border: #7f1d1d;
+            --success: #4ade80;
+            --shadow-heavy: rgba(0, 0, 0, 0.6);
+        }
+
+        html.light-mode {
+            --bg-body: #f1f5f9;
+            --bg-surface: #ffffff;
+            --bg-hover: #e2e8f0;
+            --border-color: #cbd5e1;
+            --border-strong: #94a3b8;
+            --text-primary: #0f172a;
+            --text-secondary: #334155;
+            --text-muted: #64748b;
+            --accent: #0284c7;
+            --accent-hover: #0369a1;
+            --accent-text: #ffffff;
+            --danger: #dc2626;
+            --danger-border: #fca5a5;
+            --success: #16a34a;
+            --shadow-heavy: rgba(15, 23, 42, 0.15);
+        }
+
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg-body); color: var(--text-primary); margin: 0; display: flex; min-height: 100vh; overflow-x: hidden; transition: background-color 0.3s ease, color 0.3s ease; }
+
+        /* Animierter Dark/Light-Switch */
+        .theme-switch {
+            position: relative;
+            width: 58px;
+            height: 30px;
+            background: var(--bg-body);
+            border: 1px solid var(--border-color);
+            border-radius: 999px;
+            cursor: pointer;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            transition: background-color 0.3s ease, border-color 0.3s ease;
+            flex-shrink: 0;
+        }
+        .theme-switch:hover { border-color: var(--accent); }
+        .theme-thumb {
+            position: absolute;
+            left: 3px;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: var(--accent);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.78rem;
+            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+        }
+        html.light-mode .theme-thumb {
+            transform: translateX(28px) rotate(360deg);
+            background: #f59e0b;
+        }
+
+        /* Sidebar */
+        .sidebar { width: 265px; background: var(--bg-surface); border-right: 1px solid var(--border-color); padding: 24px 18px; flex-shrink: 0; z-index: 100; margin-left: -265px; transition: background-color 0.3s ease, border-color 0.3s ease; }
+        html.sidebar-open .sidebar { margin-left: 0; }
+        html.sidebar-animate .sidebar { transition: margin-left 0.25s ease, transform 0.25s ease, background-color 0.3s ease, border-color 0.3s ease; }
+
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .sidebar h3 { margin: 0; color: var(--accent); font-size: 1.1rem; }
+        .sidebar-section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 16px 0 8px; }
+        .close-btn { display: none; background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
+
+        .folder-list { list-style: none; padding: 0; margin: 0; }
+        .folder-list li { margin-bottom: 6px; }
+        .folder-list a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; color: var(--text-secondary); text-decoration: none; font-size: 0.95rem; transition: background 0.15s, color 0.15s; }
+        .folder-list a:hover { background: var(--bg-hover); color: var(--text-primary); }
+        .folder-list a.active { background: var(--bg-hover); color: var(--text-primary); font-weight: bold; }
+        .perm-badge { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
+
+        .folder-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; }
+        .folder-svg { width: 24px; height: 24px; display: block; }
+        .folder-badge { position: absolute; font-size: 0.68rem; top: 56%; left: 50%; transform: translate(-50%, -50%); line-height: 1; pointer-events: none; text-shadow: 0 0 3px rgba(0, 0, 0, 0.85); }
+
+        .add-folder-toggle { width: 100%; padding: 9px 12px; margin: 10px 0 6px; background: var(--bg-hover); color: var(--text-primary); border: 1px dashed var(--border-strong); border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.9rem; text-align: left; transition: background-color 0.2s, border-color 0.2s; }
+        .add-folder-toggle:hover { border-color: var(--accent); }
+
+        .slide-form { max-height: 0; overflow: hidden; transition: max-height 0.25s ease, margin 0.25s ease; }
+        .slide-form.open { max-height: 110px; margin-bottom: 12px; }
+        .slide-form input { width: 100%; padding: 9px; border-radius: 6px; border: 1px solid var(--accent); background: var(--bg-body); color: var(--text-primary); margin-bottom: 6px; }
+        .slide-form button { width: 100%; padding: 7px; background: var(--accent); color: var(--accent-text); border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.85rem; }
+
+        .divider { border: none; border-top: 1px solid var(--border-color); margin: 12px 0; }
+
+        /* Kontextmenü */
+        .context-menu { display: none; position: fixed; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px var(--shadow-heavy); z-index: 1000; width: 185px; }
+        .context-menu-title { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px; }
+        .color-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+        .color-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.15s; }
+        .color-swatch:hover { transform: scale(1.18); border-color: var(--text-primary); }
+        .emoji-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+        .emoji-btn { background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; padding: 5px; font-size: 1rem; cursor: pointer; text-align: center; color: var(--text-secondary); }
+        .emoji-btn:hover { background: var(--bg-hover); }
+
+        /* Hauptbereich */
+        .main { flex: 1; padding: 24px 36px; width: 100%; }
+        .container { max-width: 1400px; margin: 0 auto; }
+
+        .topbar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 20px; gap: 16px; flex-wrap: wrap; }
+        .topbar-left { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+        .topbar-right { display: flex; align-items: center; gap: 14px; }
+
+        .toggle-btn, .share-btn { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; font-weight: bold; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
+        .toggle-btn:hover, .share-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+        .breadcrumb { font-size: 1rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .breadcrumb a { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .breadcrumb-current { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: bold; }
+        .readonly-tag { background: var(--bg-hover); color: var(--text-secondary); font-size: 0.78rem; padding: 4px 10px; border-radius: 12px; }
+
+        /* Mitglieder- & Berechtigungsleiste */
+        .members-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 8px; margin-bottom: 24px; font-size: 0.84rem; transition: background-color 0.3s ease, border-color 0.3s ease; }
+        .members-bar-label { color: var(--text-muted); font-weight: 600; margin-right: 4px; }
+        .member-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--bg-body); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 16px; color: var(--text-primary); }
+        .member-chip.owner { border-color: var(--accent); color: var(--accent); }
+        .member-chip.edit { border-color: var(--success); }
+        .member-chip.read { border-color: var(--border-color); color: var(--text-secondary); }
+        .member-role { color: var(--text-muted); font-size: 0.78rem; }
+
+        .username { color: var(--text-secondary); font-size: 0.95rem; }
+        .logout { color: var(--danger); text-decoration: none; font-weight: bold; border: 1px solid var(--danger); padding: 6px 14px; border-radius: 6px; font-size: 0.9rem; transition: background-color 0.2s, color 0.2s; }
+        .logout:hover { background: var(--danger); color: #ffffff; }
+
+        .content-grid { display: grid; grid-template-columns: 1.2fr 1.1fr; gap: 32px; align-items: start; }
+
+        .note { background: var(--bg-surface); border: 1px solid var(--border-color); padding: 18px; margin-bottom: 14px; border-radius: 8px; transition: border-color 0.15s, background-color 0.3s ease; cursor: pointer; }
+        .note:hover { border-color: var(--border-strong); }
+        .note.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+        .note strong { font-size: 1.1rem; color: var(--text-primary); }
+        .note-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
+        .note-preview { color: var(--text-secondary); margin: 10px 0 12px; max-height: 90px; overflow: hidden; }
+        .note a { color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 500; }
+
+        /* Inline-Löschbestätigung */
+        .note-actions { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .delete-wrapper { display: flex; flex-direction: column; align-items: flex-end; }
+        .btn-delete-small { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; }
+        .btn-delete-small:hover { background: var(--danger); color: #ffffff; border-color: var(--danger); }
+        .confirm-box { display: none; margin-top: 8px; background: var(--bg-body); border: 1px solid var(--danger-border); border-radius: 6px; padding: 8px 10px; text-align: right; }
+        .confirm-box.open { display: block; }
+        .confirm-box span { display: block; font-size: 0.8rem; color: var(--danger); margin-bottom: 6px; font-weight: 500; }
+        .confirm-actions { display: flex; gap: 6px; justify-content: flex-end; }
+        .btn-confirm-yes { background: #ef4444; color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
+        .btn-confirm-yes:hover { background: #dc2626; }
+        .btn-confirm-no { background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; font-size: 0.78rem; cursor: pointer; }
+        .btn-confirm-no:hover { border-color: var(--border-strong); color: var(--text-primary); }
+
+        .card { background: var(--bg-surface); padding: 24px; border-radius: 10px; border: 1px solid var(--border-color); transition: background-color 0.3s ease, border-color 0.3s ease; }
+        label { display: block; font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 4px; }
+        input, textarea, select { width: 100%; padding: 10px; margin-bottom: 14px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-primary); font-family: inherit; transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease; }
+        .btn-save { width: 100%; padding: 12px; background: var(--accent); color: var(--accent-text); font-weight: bold; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; transition: background-color 0.2s; }
+        .btn-save:hover { background: var(--accent-hover); }
+
+        /* Desktop-Vorschau-Editor */
+        .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+        .preview-header h3 { margin: 0; color: var(--accent); font-size: 1.05rem; }
+        .preview-header-actions { display: flex; gap: 8px; }
+        .btn-secondary { background: var(--bg-body); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; text-decoration: none; font-weight: 500; }
+        .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+        .mini-toolbar { display: flex; gap: 6px; margin-bottom: 10px; padding: 6px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; flex-wrap: wrap; }
+        .mini-toolbar button { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 0.85rem; }
+        .mini-editor { min-height: 260px; max-height: 460px; overflow-y: auto; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; color: var(--text-primary); font-size: 0.98rem; line-height: 1.6; outline: none; margin-bottom: 14px; }
+        .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .preview-status { color: var(--success); font-size: 0.9rem; font-weight: bold; }
+
+        /* Teilen-Modal */
+        .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; justify-content: center; align-items: center; padding: 16px; }
+        .modal-backdrop.open { display: flex; }
+        .modal { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; width: 100%; max-width: 440px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .modal-header h3 { margin: 0; color: var(--accent); }
+        .share-list { list-style: none; padding: 0; margin: 16px 0 0; font-size: 0.9rem; color: var(--text-secondary); }
+        .share-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-color); gap: 8px; }
+        .share-item-right { display: flex; align-items: center; gap: 8px; }
+        .btn-revoke { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 4px; padding: 2px 7px; font-size: 0.78rem; cursor: pointer; }
+        .btn-revoke:hover { background: var(--danger); color: #ffffff; }
+
+        @media (max-width: 768px) {
+            .main { padding: 16px; }
+            .content-grid { grid-template-columns: 1fr; gap: 20px; }
+            .username { display: none; }
+            .sidebar { position: fixed; top: 0; left: 0; height: 100vh; width: 80%; max-width: 280px; margin-left: 0; transform: translateX(-100%); box-shadow: 4px 0 20px var(--shadow-heavy); }
+            html.sidebar-open .sidebar { transform: translateX(0); }
+            .close-btn { display: block; }
+            .note { cursor: default; }
+            #preview-editor-panel { display: none !important; }
+            #new-note-panel { display: block !important; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Ausklappbare Sidebar -->
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <h3>Ordner</h3>
+            <button class="close-btn" id="close-btn">✕</button>
+        </div>
+
+        <ul class="folder-list">
+            <li>
+                <a href="/dashboard" class="{% if not active_folder %}active{% endif %}">Alle Notizen</a>
+            </li>
+        </ul>
+
+        <button class="add-folder-toggle" id="add-folder-btn">+ Ordner erstellen</button>
+        <form class="slide-form" id="slide-form" method="POST" action="/create-folder">
+            <input type="text" id="new-folder-input" name="name" placeholder="Ordnername eingeben..." required>
+            <button type="submit">Anlegen</button>
+        </form>
+
+        <hr class="divider">
+
+        <div class="sidebar-section-title">Meine Ordner</div>
+        <ul class="folder-list">
+            {% for folder in folders %}
+                {% set f_color = folder[2] or '#38bdf8' %}
+                {% set f_icon = folder[3] or '' %}
+                <li>
+                    <a href="/dashboard?folder={{ folder[0] }}"
+                       class="folder-item {% if active_folder == folder[0] %}active{% endif %}"
+                       data-folder-id="{{ folder[0] }}">
+                        <span class="folder-icon-wrap">
+                            <svg class="folder-svg" viewBox="0 0 24 24" fill="{{ f_color }}">
+                                <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                            </svg>
+                            {% if f_icon %}<span class="folder-badge">{{ f_icon }}</span>{% endif %}
+                        </span>
+                        <span>{{ folder[1] }}</span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+
+        {% if shared_folders %}
+            <hr class="divider">
+            <div class="sidebar-section-title">Mit mir geteilt</div>
+            <ul class="folder-list">
+                {% for sf in shared_folders %}
+                    {% set sf_color = sf[2] or '#38bdf8' %}
+                    {% set sf_icon = sf[3] or '' %}
+                    <li>
+                        <a href="/dashboard?folder={{ sf[0] }}"
+                           class="{% if active_folder == sf[0] %}active{% endif %}"
+                           title="Geteilt von {{ sf[5] }}">
+                            <span class="folder-icon-wrap">
+                                <svg class="folder-svg" viewBox="0 0 24 24" fill="{{ sf_color }}">
+                                    <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                                </svg>
+                                {% if sf_icon %}<span class="folder-badge">{{ sf_icon }}</span>{% endif %}
+                            </span>
+                            <span>{{ sf[1] }}</span>
+                            <span class="perm-badge">{% if sf[4] == 'edit' %}✏️{% else %}👁️{% endif %}</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </aside>
+
+    <!-- Rechtsklick-Menü -->
+    <div class="context-menu" id="context-menu">
+        <div class="context-menu-title">Ordnerfarbe</div>
+        <div class="color-palette">
+            <div class="color-swatch" style="background: #38bdf8;" data-color="#38bdf8"></div>
+            <div class="color-swatch" style="background: #4ade80;" data-color="#4ade80"></div>
+            <div class="color-swatch" style="background: #facc15;" data-color="#facc15"></div>
+            <div class="color-swatch" style="background: #fb923c;" data-color="#fb923c"></div>
+            <div class="color-swatch" style="background: #f87171;" data-color="#f87171"></div>
+            <div class="color-swatch" style="background: #c084fc;" data-color="#c084fc"></div>
+            <div class="color-swatch" style="background: #f472b6;" data-color="#f472b6"></div>
+            <div class="color-swatch" style="background: #94a3b8;" data-color="#94a3b8"></div>
+        </div>
+        <div class="context-menu-title">Symbol im Ordner</div>
+        <div class="emoji-palette">
+            <button type="button" class="emoji-btn" data-icon="🔒">🔒</button>
+            <button type="button" class="emoji-btn" data-icon="⭐">⭐</button>
+            <button type="button" class="emoji-btn" data-icon="🔥">🔥</button>
+            <button type="button" class="emoji-btn" data-icon="🎉">🎉</button>
+            <button type="button" class="emoji-btn" data-icon="💼">💼</button>
+            <button type="button" class="emoji-btn" data-icon="📚">📚</button>
+            <button type="button" class="emoji-btn" data-icon="💻">💻</button>
+            <button type="button" class="emoji-btn" data-icon="" title="Symbol entfernen">✕</button>
+        </div>
+    </div>
+
+    <!-- Teilen- & Berechtigungs-Modal -->
+    {% if active_folder %}
+    <div class="modal-backdrop" id="share-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>
+                    {% if is_folder_owner %}
+                        Ordner „{{ active_folder_name }}“ teilen
+                    {% else %}
+                        Berechtigungen in „{{ active_folder_name }}“
+                    {% endif %}
+                </h3>
+                <button type="button" class="btn-secondary" id="close-share-modal">✕</button>
+            </div>
+
+            {% if is_folder_owner %}
+                <form method="POST" action="/share-folder/{{ active_folder }}">
+                    <label>Benutzername des Freundes</label>
+                    <input type="text" name="username" placeholder="z. B. gast" required>
+
+                    <label>Berechtigung</label>
+                    <select name="permission">
+                        <option value="read">👁️ Nur Einsicht (Lesen)</option>
+                        <option value="edit">✏️ Voller Zugriff (Lesen & Bearbeiten)</option>
+                    </select>
+
+                    <button class="btn-save" type="submit">Freigeben / Aktualisieren</button>
+                </form>
+            {% endif %}
+
+            <ul class="share-list">
+                <li>
+                    <span><strong>👑 {{ folder_owner_name }}</strong></span>
+                    <span style="color: var(--accent); font-weight: 500;">Eigentümer</span>
+                </li>
+                {% for s in folder_shares_list %}
+                    <li>
+                        <span>{{ s[1] }}</span>
+                        <div class="share-item-right">
+                            <span>
+                                {% if s[2] == 'edit' %}
+                                    ✏️ Voller Zugriff
+                                {% else %}
+                                    👁️ Nur Einsicht
+                                {% endif %}
+                            </span>
+                            {% if is_folder_owner %}
+                                <form method="POST" action="/unshare-folder/{{ active_folder }}/{{ s[0] }}" style="margin: 0;">
+                                    <button type="submit" class="btn-revoke" title="Zugriff entfernen">✕</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Hauptbereich -->
+    <main class="main">
+        <div class="container">
+            <div class="topbar">
+                <div class="topbar-left">
+                    <button class="toggle-btn" id="toggle-btn">☰ Ordner</button>
+                    <div class="breadcrumb">
+                        <a href="/dashboard">Alle Notizen</a>
+                        {% if active_folder_name %}
+                            <span>/</span>
+                            <span class="breadcrumb-current">
+                                <span class="folder-icon-wrap">
+                                    <svg class="folder-svg" viewBox="0 0 24 24" fill="{{ active_folder_color }}">
+                                        <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                                    </svg>
+                                    {% if active_folder_icon %}<span class="folder-badge">{{ active_folder_icon }}</span>{% endif %}
+                                </span>
+                                {{ active_folder_name }}
+                            </span>
+                            {% if is_folder_owner %}
+                                <button type="button" class="share-btn" id="open-share-modal">👥 Teilen & Rechte</button>
+                            {% else %}
+                                <span class="readonly-tag">
+                                    {% if can_edit_folder %}✏️ Voller Zugriff{% else %}👁️ Nur Einsicht{% endif %}
+                                </span>
+                                <button type="button" class="share-btn" id="open-share-modal">
+                                    👥 Mitglieder ({{ folder_shares_list|length + 1 }})
+                                </button>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="topbar-right">
+                    <!-- Dark/Light-Mode Switch -->
+                    <button type="button" class="theme-switch" id="theme-toggle" title="Dark / Light Mode wechseln" aria-label="Theme wechseln">
+                        <span class="theme-thumb" id="theme-thumb">🌙</span>
+                    </button>
+                    <span class="username">Hallo, <strong>{{ username }}</strong></span>
+                    <a class="logout" href="/logout">Ausloggen</a>
+                </div>
+            </div>
+
+            <!-- Direkte Berechtigungsübersicht bei geteilten Ordnern -->
+            {% if active_folder_name and (folder_shares_list or not is_folder_owner) %}
+                <div class="members-bar">
+                    <span class="members-bar-label">Zugriff:</span>
+                    <span class="member-chip owner">
+                        👑 <strong>{{ folder_owner_name }}</strong>
+                        <span class="member-role">(Eigentümer)</span>
+                    </span>
+                    {% for s in folder_shares_list %}
+                        <span class="member-chip {{ s[2] }}">
+                            {% if s[2] == 'edit' %}✏️{% else %}👁️{% endif %}
+                            <strong>{{ s[1] }}</strong>
+                            <span class="member-role">
+                                ({% if s[2] == 'edit' %}Voller Zugriff{% else %}Nur Einsicht{% endif %})
+                            </span>
+                        </span>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="content-grid">
+                <section>
+                    <h3 style="margin-top: 0;">
+                        {% if active_folder_name %}Notizen in „{{ active_folder_name }}“{% else %}Deine Notizen{% endif %}
+                    </h3>
+
+                    {% if notes %}
+                        {% for note in notes %}
+                            <div class="note" data-note-id="{{ note[0] }}">
+                                <strong class="note-title">{{ note[1] }}</strong>
+                                <div class="note-meta">
+                                    {% if note[3] %}Erstellt von <strong>{{ note[3] }}</strong>{% endif %}
+                                    {% if note[4] %} • Zuletzt bearbeitet von <strong>{{ note[4] }}</strong>{% endif %}
+                                </div>
+                                <div class="note-preview">{{ note[2] | safe }}</div>
+                                <div class="note-actions">
+                                    <a class="open-note-link" href="/note/{{ note[0] }}">Im Dokumenteneditor & Verlauf öffnen →</a>
+                                    {% if can_edit_folder %}
+                                        <div class="delete-wrapper" onclick="event.stopPropagation();">
+                                            <button type="button" class="btn-delete-small"
+                                                    onclick="this.nextElementSibling.classList.toggle('open')">
+                                                🗑️ Löschen
+                                            </button>
+                                            <div class="confirm-box">
+                                                <span>Wirklich löschen?</span>
+                                                <div class="confirm-actions">
+                                                    <form method="POST" action="/delete-note/{{ note[0] }}" style="margin: 0;">
+                                                        {% if active_folder %}
+                                                            <input type="hidden" name="folder_id" value="{{ active_folder }}">
+                                                        {% endif %}
+                                                        <button type="submit" class="btn-confirm-yes">Ja</button>
+                                                    </form>
+                                                    <button type="button" class="btn-confirm-no"
+                                                            onclick="this.closest('.confirm-box').classList.remove('open')">
+                                                        Nein
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <p style="color: var(--text-muted);">In dieser Ansicht gibt es noch keine Notizen.</p>
+                    {% endif %}
+                </section>
+
+                <div>
+                    <!-- Neue Notiz anlegen -->
+                    <section class="card" id="new-note-panel">
+                        {% if can_edit_folder %}
+                            <h3 style="margin-top: 0;">Neue Notiz anlegen</h3>
+                            <form method="POST" action="/dashboard">
+                                <label>Titel</label>
+                                <input type="text" name="title" required>
+
+                                <label>Ordner (optional)</label>
+                                <select name="folder_id">
+                                    <option value="">Kein Ordner</option>
+                                    {% for folder in folders %}
+                                        <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
+                                            {{ folder[1] }}
+                                        </option>
+                                    {% endfor %}
+                                    {% for sf in shared_folders %}
+                                        {% if sf[4] == 'edit' %}
+                                            <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
+                                                👥 {{ sf[1] }} (von {{ sf[5] }})
+                                            </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+
+                                <label>Inhalt</label>
+                                <textarea name="content" rows="4" required></textarea>
+
+                                <button class="btn-save" type="submit">Speichern</button>
+                            </form>
+                        {% else %}
+                            <h3 style="margin-top: 0; color: var(--text-muted);">Nur Einsicht</h3>
+                            <p style="color: var(--text-muted);">Du hast für diesen geteilten Ordner nur Leserechte. Klicke links auf eine Notiz, um sie anzusehen.</p>
+                        {% endif %}
+                    </section>
+
+                    <!-- Desktop-Vorschau-Editor -->
+                    <section class="card" id="preview-editor-panel" style="display: none;">
+                        <div class="preview-header">
+                            <h3>Dokumentenvorschau</h3>
+                            <div class="preview-header-actions">
+                                <a class="btn-secondary" id="fullscreen-btn" href="#">⛶ Im Vollbildmodus öffnen</a>
+                                <button type="button" class="btn-secondary" id="close-preview-btn">Schließen</button>
+                            </div>
+                        </div>
+
+                        <label>Titel</label>
+                        <input type="text" id="preview-title" {% if not can_edit_folder %}readonly{% endif %}>
+
+                        {% if can_edit_folder %}
+                        <div class="mini-toolbar">
+                            <button type="button" onclick="formatMini('bold')"><strong>B</strong></button>
+                            <button type="button" onclick="formatMini('italic')"><em>I</em></button>
+                            <button type="button" onclick="formatMini('underline')"><u>U</u></button>
+                            <button type="button" onclick="formatMini('insertUnorderedList')">• Liste</button>
+                        </div>
+                        {% endif %}
+
+                        <div class="mini-editor" id="mini-editor" contenteditable="{{ 'true' if can_edit_folder else 'false' }}"></div>
+
+                        {% if can_edit_folder %}
+                        <div class="preview-footer">
+                            <span class="preview-status" id="preview-status"></span>
+                            <button type="button" class="btn-save" id="preview-save-btn" style="width: auto; padding: 10px 24px;">Speichern</button>
+                        </div>
+                        {% endif %}
+                    </section>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const html = document.documentElement;
+        requestAnimationFrame(() => html.classList.add("sidebar-animate"));
+
+        // Dark / Light Mode umschalten
+        const themeToggle = document.getElementById("theme-toggle");
+        const themeThumb = document.getElementById("theme-thumb");
+
+        function syncThemeIcon() {
+            themeThumb.textContent = html.classList.contains("light-mode") ? "☀️" : "🌙";
+        }
+        syncThemeIcon();
+
+        themeToggle.addEventListener("click", () => {
+            const isLight = html.classList.toggle("light-mode");
+            localStorage.setItem("theme", isLight ? "light" : "dark");
+            syncThemeIcon();
+        });
+
+        // Sidebar
+        document.getElementById("toggle-btn").addEventListener("click", () => {
+            const isOpen = html.classList.toggle("sidebar-open");
+            localStorage.setItem("sidebarOpen", isOpen);
+        });
+        document.getElementById("close-btn").addEventListener("click", () => {
+            html.classList.remove("sidebar-open");
+            localStorage.setItem("sidebarOpen", "false");
+        });
+
+        const slideForm = document.getElementById("slide-form");
+        const newFolderInput = document.getElementById("new-folder-input");
+        document.getElementById("add-folder-btn").addEventListener("click", () => {
+            slideForm.classList.toggle("open");
+            if (slideForm.classList.contains("open")) setTimeout(() => newFolderInput.focus(), 150);
+        });
+
+        // Teilen- & Berechtigungs-Modal
+        const shareModal = document.getElementById("share-modal");
+        const openShareBtn = document.getElementById("open-share-modal");
+        const closeShareBtn = document.getElementById("close-share-modal");
+        if (openShareBtn && shareModal) {
+            openShareBtn.addEventListener("click", () => shareModal.classList.add("open"));
+            closeShareBtn.addEventListener("click", () => shareModal.classList.remove("open"));
+            shareModal.addEventListener("click", (e) => { if (e.target === shareModal) shareModal.classList.remove("open"); });
+        }
+
+        // Kontextmenü
+        const contextMenu = document.getElementById("context-menu");
+        let selectedFolderId = null;
+
+        document.querySelectorAll(".folder-item").forEach(item => {
+            item.addEventListener("contextmenu", (e) => {
+                e.preventDefault();
+                selectedFolderId = item.dataset.folderId;
+                contextMenu.style.display = "block";
+                contextMenu.style.left = `${e.clientX}px`;
+                contextMenu.style.top = `${e.clientY}px`;
+            });
+        });
+
+        async function saveFolderStyle(payload) {
+            if (!selectedFolderId) return;
+            await fetch(`/folder-style/${selectedFolderId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload)
+            });
+            window.location.reload();
+        }
+
+        document.querySelectorAll(".color-swatch").forEach(swatch => {
+            swatch.addEventListener("click", (e) => { e.stopPropagation(); saveFolderStyle({ color: swatch.dataset.color }); });
+        });
+        document.querySelectorAll(".emoji-btn").forEach(btn => {
+            btn.addEventListener("click", (e) => { e.stopPropagation(); saveFolderStyle({ icon: btn.dataset.icon }); });
+        });
+        document.addEventListener("click", (e) => { if (!contextMenu.contains(e.target)) contextMenu.style.display = "none"; });
+
+        // Desktop-Vorschau-Editor
+        const newNotePanel = document.getElementById("new-note-panel");
+        const previewPanel = document.getElementById("preview-editor-panel");
+        const previewTitle = document.getElementById("preview-title");
+        const miniEditor = document.getElementById("mini-editor");
+        const fullscreenBtn = document.getElementById("fullscreen-btn");
+        const previewSaveBtn = document.getElementById("preview-save-btn");
+        const previewStatus = document.getElementById("preview-status");
+
+        let currentNoteId = null;
+        let currentNoteCard = null;
+
+        function formatMini(cmd) {
+            document.execCommand(cmd, false, null);
+            miniEditor.focus();
+        }
+
+        document.querySelectorAll(".note").forEach(card => {
+            card.addEventListener("click", (e) => {
+                if (window.innerWidth <= 768) return;
+                e.preventDefault();
+                currentNoteId = card.dataset.noteId;
+                currentNoteCard = card;
+
+                document.querySelectorAll(".note").forEach(n => n.classList.remove("selected"));
+                card.classList.add("selected");
+
+                previewTitle.value = card.querySelector(".note-title").textContent;
+                miniEditor.innerHTML = card.querySelector(".note-preview").innerHTML;
+                fullscreenBtn.href = `/note/${currentNoteId}`;
+                if (previewStatus) previewStatus.textContent = "";
+
+                newNotePanel.style.display = "none";
+                previewPanel.style.display = "block";
+            });
+        });
+
+        document.getElementById("close-preview-btn").addEventListener("click", () => {
+            previewPanel.style.display = "none";
+            newNotePanel.style.display = "block";
+            document.querySelectorAll(".note").forEach(n => n.classList.remove("selected"));
+            currentNoteId = null;
+        });
+
+        if (previewSaveBtn) {
+            previewSaveBtn.addEventListener("click", async () => {
+                if (!currentNoteId) return;
+                const formData = new FormData();
+                formData.append("title", previewTitle.value);
+                formData.append("content", miniEditor.innerHTML);
+
+                await fetch(`/note/${currentNoteId}`, { method: "POST", body: formData });
+
+                if (currentNoteCard) {
+                    currentNoteCard.querySelector(".note-title").textContent = previewTitle.value;
+                    currentNoteCard.querySelector(".note-preview").innerHTML = miniEditor.innerHTML;
+                }
+                previewStatus.textContent = "✓ Gespeichert";
+                setTimeout(() => { previewStatus.textContent = ""; }, 2500);
+            });
+        }
+    </script>
+</body>
+</html>

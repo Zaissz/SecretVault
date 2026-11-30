@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>SecretVault - Registrierung erfolgreich</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .card { background: #1e293b; padding: 32px; border-radius: 12px; width: 100%; max-width: 380px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); text-align: center; }
+        .icon { font-size: 3rem; color: #4ade80; margin-bottom: 12px; }
+        h2 { margin: 0 0 12px; color: #4ade80; }
+        p { color: #cbd5e1; margin-bottom: 28px; font-size: 0.95rem; line-height: 1.5; }
+        .actions { display: flex; flex-direction: column; gap: 12px; }
+        .btn { display: block; padding: 12px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 1rem; transition: 0.2s; }
+        .btn-primary { background: #38bdf8; color: #0f172a; }
+        .btn-primary:hover { background: #0ea5e9; }
+        .btn-logout { border: 1px solid #f87171; color: #f87171; background: transparent; }
+        .btn-logout:hover { background: #f87171; color: #0f172a; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="icon">✓</div>
+        <h2>Registrierung erfolgreich!</h2>
+        <p>Willkommen bei SecretVault, <strong>{{ username }}</strong>.<br>Dein Account wurde erstellt und du bist bereits eingeloggt.</p>
+
+        <div class="actions">
+            <a class="btn btn-primary" href="/dashboard">Zum Dashboard</a>
+            <a class="btn btn-logout" href="/logout">Ausloggen</a>
+        </div>
+    </div>
+</body>
+</html>
