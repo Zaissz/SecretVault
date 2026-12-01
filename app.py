@@ -211,6 +211,7 @@ def get_file_access(cursor, file_id, user_id):
 
 
 def init_db():
+
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
     c.execute("""CREATE TABLE IF NOT EXISTS users 
@@ -219,6 +220,14 @@ def init_db():
                   email TEXT,
                   password TEXT,
                   reset_token TEXT)""")
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN bg_image TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN bg_blur INTEGER DEFAULT 0")
+    except sqlite3.OperationalError:
+        pass
     c.execute("""CREATE TABLE IF NOT EXISTS folders 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT,
                   user_id INTEGER,
@@ -750,6 +759,7 @@ def dashboard():
             (note_id, session["username"], "Erstellt", content, now),
         )
         conn.commit()
+
         conn.close()
         if folder_id:
             return redirect(f"/dashboard?folder={folder_id}")
@@ -796,6 +806,7 @@ def dashboard():
                     break
 
         if active_folder_name is None:
+
             conn.close()
             return render_template(
                 "error_403.html",
@@ -857,6 +868,10 @@ def dashboard():
             note_files_map.setdefault(row[1], []).append(
                 (row[0], row[2], format_file_size(row[3]), row[4], row[5])
             )
+            c.execute("SELECT bg_image, bg_blur FROM users WHERE id = ?", (session["user_id"],))
+    bg_row = c.fetchone()
+    bg_image = (bg_row[0] or "") if bg_row else ""
+    bg_blur = (bg_row[1] or 0) if bg_row else 0
 
     conn.close()
 
@@ -885,6 +900,8 @@ def dashboard():
         can_edit_folder=can_edit_folder,
         folder_owner_name=folder_owner_name,
         folder_shares_list=folder_shares_list,
+        bg_image=bg_image,
+        bg_blur=bg_blur,
     )
 
 
@@ -1042,7 +1059,115 @@ def delete_folder(folder_id):
     conn.close()
 
     return redirect("/dashboard")
+ALLOWED_BG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+LOCAL_BG_DIR = os.path.join(app.instance_path, "backgrounds")
 
+
+def _remove_bg_file(filename):
+    if not filename:
+        return
+    for base_dir in (NAS_UPLOAD_DIR, LOCAL_BG_DIR):
+        candidate = os.path.join(base_dir, filename)
+        try:
+            if os.path.isfile(candidate):
+                os.remove(candidate)
+        except OSError:
+            pass
+
+
+@app.route("/update-background", methods=["POST"])
+def update_background():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    try:
+        blur_val = int(request.form.get("bg_blur", 0))
+    except (TypeError, ValueError):
+        blur_val = 0
+    blur_val = max(0, min(100, blur_val))
+
+    remove_bg = request.form.get("remove_bg") == "1"
+    uploaded = request.files.get("bg_file")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute("SELECT bg_image FROM users WHERE id = ?", (session["user_id"],))
+    row = c.fetchone()
+    current_bg = (row[0] or "") if row else ""
+    new_bg = current_bg
+
+    if remove_bg:
+        _remove_bg_file(current_bg)
+        new_bg = ""
+    elif uploaded and uploaded.filename:
+        ext = os.path.splitext(uploaded.filename)[1].lower()
+        if ext in ALLOWED_BG_EXTS:
+            stored_name = f"bg_{uuid.uuid4().hex}{ext}"
+            saved_ok = False
+            try:
+                os.makedirs(NAS_UPLOAD_DIR, exist_ok=True)
+                uploaded.save(os.path.join(NAS_UPLOAD_DIR, stored_name))
+                saved_ok = True
+            except OSError:
+                uploaded.seek(0)
+                try:
+                    os.makedirs(LOCAL_BG_DIR, exist_ok=True)
+                    uploaded.save(os.path.join(LOCAL_BG_DIR, stored_name))
+                    saved_ok = True
+                except OSError:
+                    saved_ok = False
+
+            if saved_ok:
+                if current_bg:
+                    _remove_bg_file(current_bg)
+                new_bg = stored_name
+            else:
+                conn.close()
+                return render_template(
+                    "error_403.html",
+                    status_label="503 STORAGE ERROR",
+                    title="Hintergrundbild konnte nicht gespeichert werden",
+                    message="Weder auf dem FRITZ!Box-USB-Stick noch lokal konnte die Datei abgelegt werden.",
+                ), 503
+
+    c.execute(
+        "UPDATE users SET bg_image = ?, bg_blur = ? WHERE id = ?",
+        (new_bg, blur_val, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    return redirect("/dashboard")
+
+
+@app.route("/bg-image/<filename>")
+def serve_bg_image(filename):
+    if "user_id" not in session:
+        return redirect("/login")
+    if "/" in filename or "\\" in filename or ".." in filename:
+        return "", 403
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute("SELECT bg_image FROM users WHERE id = ?", (session["user_id"],))
+    row = c.fetchone()
+    conn.close()
+
+    if not row or not row[0] or row[0] != filename:
+        return "", 403
+
+    nas_path = os.path.join(NAS_UPLOAD_DIR, filename)
+    local_path = os.path.join(LOCAL_BG_DIR, filename)
+
+    try:
+        if os.path.isfile(nas_path):
+            return send_file(nas_path)
+    except OSError:
+        pass
+
+    if os.path.isfile(local_path):
+        return send_file(local_path)
+
+    return "", 404
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=False)
