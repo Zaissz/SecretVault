@@ -1,15 +1,55 @@
+import hmac
 import html
+import os
 import re
 import secrets
 import sqlite3
+import uuid
 from datetime import datetime
 from html.parser import HTMLParser
-from flask import Flask, render_template, request, redirect, session
+from flask import Flask, render_template, request, redirect, session, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
 app.config["TEMPLATES_AUTO_RELOAD"] = True
+app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # Max. 25 MB pro Datei-Upload
 app.secret_key = secrets.token_hex(32)
+def get_or_create_csrf_token():
+    token = session.get("csrf_token")
+    if not token:
+        token = secrets.token_hex(32)
+        session["csrf_token"] = token
+    return token
+
+
+@app.context_processor
+def inject_csrf_token():
+    return {"csrf_token": get_or_create_csrf_token()}
+
+
+@app.before_request
+def validate_csrf_token():
+    if request.method != "POST":
+        return None
+
+    expected = session.get("csrf_token")
+    sent = (
+        request.form.get("csrf_token")
+        or request.headers.get("X-CSRF-Token")
+        or ""
+    )
+
+    if not expected or not sent or not hmac.compare_digest(str(expected), str(sent)):
+        return render_template(
+            "error_403.html",
+            status_label="403 CSRF BLOCKED",
+            title="Ungültiges CSRF-Token",
+            message="Die Anfrage wurde aus Sicherheitsgründen blockiert (fehlendes oder ungültiges CSRF-Token).",
+        ), 403
+    return None
+
+# Pfad zum USB-Stick an der FRITZ!Box
+NAS_UPLOAD_DIR = r"\\192.168.178.45\FRITZ.NASzaissz\VOLUME\SecretVault_Files"
 
 
 # --- SCHUTZ GEGEN STORED XSS (HTML-Sanitizer) ---
@@ -92,7 +132,7 @@ def sanitize_html(raw_html):
     return "".join(parser.output)
 
 
-# --- PASSWORT-RICHTLINIE & ZUGRIFFSPRÜFUNG ---
+# --- HILFSFUNKTIONEN & BERECHTIGUNGEN ---
 def is_valid_password(password):
     """Prüft: mind. 12 Zeichen, 1 Großbuchstabe, 1 Zahl, 1 Sonderzeichen."""
     if len(password) < 12:
@@ -106,8 +146,35 @@ def is_valid_password(password):
     return True
 
 
+def format_file_size(size_bytes):
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+
+def get_folder_access(cursor, folder_id, user_id):
+    """Gibt 'owner', 'edit', 'read' oder None für einen Ordner zurück."""
+    cursor.execute("SELECT user_id FROM folders WHERE id = ?", (folder_id,))
+    folder_row = cursor.fetchone()
+    if not folder_row:
+        return None
+    if folder_row[0] == user_id:
+        return "owner"
+
+    cursor.execute(
+        "SELECT permission FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
+        (folder_id, user_id),
+    )
+    share_row = cursor.fetchone()
+    if share_row and share_row[0] in ("read", "edit"):
+        return share_row[0]
+    return None
+
+
 def get_note_access(cursor, note_id, user_id):
-    """Gibt 'owner', 'edit', 'read' oder None zurück."""
+    """Gibt 'owner', 'edit', 'read' oder None für eine Notiz zurück."""
     cursor.execute("SELECT user_id, folder_id FROM notes WHERE id = ?", (note_id,))
     row = cursor.fetchone()
     if not row:
@@ -118,19 +185,28 @@ def get_note_access(cursor, note_id, user_id):
         return "owner"
 
     if folder_id:
-        cursor.execute("SELECT user_id FROM folders WHERE id = ?", (folder_id,))
-        folder_row = cursor.fetchone()
-        if folder_row and folder_row[0] == user_id:
+        folder_access = get_folder_access(cursor, folder_id, user_id)
+        if folder_access == "owner":
             return "edit"
+        return folder_access
 
-        cursor.execute(
-            "SELECT permission FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
-            (folder_id, user_id),
-        )
-        share_row = cursor.fetchone()
-        if share_row and share_row[0] in ("read", "edit"):
-            return share_row[0]
+    return None
 
+
+def get_file_access(cursor, file_id, user_id):
+    """Gibt 'owner', 'edit', 'read' oder None für eine Datei zurück."""
+    cursor.execute("SELECT user_id, folder_id, note_id FROM folder_files WHERE id = ?", (file_id,))
+    row = cursor.fetchone()
+    if not row:
+        return None
+
+    file_owner_id, folder_id, note_id = row
+    if note_id:
+        return get_note_access(cursor, note_id, user_id)
+    if folder_id:
+        return get_folder_access(cursor, folder_id, user_id)
+    if file_owner_id == user_id:
+        return "owner"
     return None
 
 
@@ -185,6 +261,21 @@ def init_db():
                   content TEXT,
                   created_at TEXT)""")
 
+    c.execute("""CREATE TABLE IF NOT EXISTS folder_files 
+                 (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  folder_id INTEGER,
+                  user_id INTEGER,
+                  note_id INTEGER,
+                  original_name TEXT,
+                  stored_name TEXT,
+                  file_size INTEGER,
+                  uploaded_by TEXT,
+                  uploaded_at TEXT)""")
+    try:
+        c.execute("ALTER TABLE folder_files ADD COLUMN note_id INTEGER")
+    except sqlite3.OperationalError:
+        pass
+
     c.execute("SELECT COUNT(*) FROM users")
     if c.fetchone()[0] == 0:
         c.execute(
@@ -205,6 +296,19 @@ def init_db():
     conn.close()
 
 
+init_db()
+
+
+@app.errorhandler(413)
+def file_too_large(_error):    
+    return render_template(
+        "error_403.html",
+        status_label="413 PAYLOAD TOO LARGE",
+        title="Datei zu groß",
+        message="Die ausgewählte Datei überschreitet das Upload-Limit von 25 MB.",
+    ), 413
+
+
 @app.route("/")
 def index():
     if "user_id" in session:
@@ -221,7 +325,6 @@ def login():
 
         conn = sqlite3.connect("database.db")
         c = conn.cursor()
-        # PATCH 1: Parametrisierte Abfrage gegen SQL-Injection
         c.execute("SELECT id, username, email, password FROM users WHERE username = ?", (username,))
         user = c.fetchone()
 
@@ -436,7 +539,6 @@ def unshare_folder(folder_id, target_user_id):
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
 
-    # Nur der Ordner-Eigentümer darf Freigaben entziehen
     c.execute("SELECT id FROM folders WHERE id = ? AND user_id = ?", (folder_id, session["user_id"]))
     if not c.fetchone():
         conn.close()
@@ -454,6 +556,166 @@ def unshare_folder(folder_id, target_user_id):
     return redirect(f"/dashboard?folder={folder_id}")
 
 
+# --- DATEI-UPLOAD & DOWNLOAD ÜBER FRITZ!BOX USB-STICK ---
+@app.route("/upload-file", methods=["POST"])
+def upload_file():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    folder_id = request.form.get("folder_id", type=int) or None
+    note_id = request.form.get("note_id", type=int) or None
+    return_to = request.form.get("return_to", "")
+    uploaded = request.files.get("file")
+
+    if not uploaded or not uploaded.filename:
+        if return_to == "note" and note_id:
+            return redirect(f"/note/{note_id}")
+        return redirect(f"/dashboard?folder={folder_id}" if folder_id else "/dashboard")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    # Wenn einer Notiz zugewiesen: Notiz-Berechtigung prüfen und Ordner-ID der Notiz übernehmen
+    if note_id:
+        note_access = get_note_access(c, note_id, session["user_id"])
+        if note_access not in ("owner", "edit"):
+            conn.close()
+            return render_template(
+                "error_403.html",
+                message="Sie haben keine Berechtigung, um Dateien an diese Notiz anzuhängen.",
+            ), 403
+        c.execute("SELECT folder_id FROM notes WHERE id = ?", (note_id,))
+        note_row = c.fetchone()
+        folder_id = note_row[0] if note_row else None
+    elif folder_id:
+        access = get_folder_access(c, folder_id, session["user_id"])
+        if access not in ("owner", "edit"):
+            conn.close()
+            return render_template(
+                "error_403.html",
+                message="Sie haben keine Berechtigung, um Dateien in diesen Ordner hochzuladen.",
+            ), 403
+
+    clean_original_name = os.path.basename(uploaded.filename).replace("\x00", "").strip() or "datei"
+    stored_name = f"{uuid.uuid4().hex}.bin"
+
+    uploaded.seek(0, os.SEEK_END)
+    file_size = uploaded.tell()
+    uploaded.seek(0)
+
+    try:
+        os.makedirs(NAS_UPLOAD_DIR, exist_ok=True)
+        target_path = os.path.join(NAS_UPLOAD_DIR, stored_name)
+        uploaded.save(target_path)
+    except OSError:
+        conn.close()
+        return render_template(
+            "error_403.html",
+            status_label="503 NAS OFFLINE",
+            title="FRITZ!Box-USB-Stick nicht erreichbar",
+            message="Die Datei konnte nicht auf dem USB-Stick gespeichert werden. Prüfe die Verbindung zu FRITZ.NAS.",
+        ), 503
+
+    now = datetime.now().strftime("%d.%m.%Y %H:%M")
+    c.execute(
+        """INSERT INTO folder_files
+           (folder_id, user_id, note_id, original_name, stored_name, file_size, uploaded_by, uploaded_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (folder_id, session["user_id"], note_id, clean_original_name, stored_name, file_size, session["username"], now),
+    )
+    conn.commit()
+    conn.close()
+
+    if return_to == "note" and note_id:
+        return redirect(f"/note/{note_id}")
+    if folder_id:
+        return redirect(f"/dashboard?folder={folder_id}")
+    return redirect("/dashboard")
+
+
+@app.route("/download-file/<int:file_id>")
+def download_file(file_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    access = get_file_access(c, file_id, session["user_id"])
+    if not access:
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diese Datei herunterzuladen.",
+        ), 403
+
+    c.execute("SELECT original_name, stored_name FROM folder_files WHERE id = ?", (file_id,))
+    row = c.fetchone()
+    conn.close()
+
+    if not row:
+        return render_template(
+            "error_403.html",
+            status_label="404 NOT FOUND",
+            title="Datei nicht gefunden",
+            message="Dieser Dateieintrag existiert nicht mehr.",
+        ), 404
+
+    original_name, stored_name = row
+    file_path = os.path.join(NAS_UPLOAD_DIR, stored_name)
+
+    if not os.path.isfile(file_path):
+        return render_template(
+            "error_403.html",
+            status_label="404 NOT FOUND",
+            title="Datei auf USB-Stick fehlt",
+            message="Die Datei wurde auf dem FRITZ!Box-USB-Stick nicht gefunden oder der Stick ist getrennt.",
+        ), 404
+
+    return send_file(file_path, as_attachment=True, download_name=original_name)
+
+
+@app.route("/delete-file/<int:file_id>", methods=["POST"])
+def delete_file(file_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    folder_id = request.form.get("folder_id", type=int)
+    note_id = request.form.get("note_id", type=int)
+    return_to = request.form.get("return_to", "")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    access = get_file_access(c, file_id, session["user_id"])
+    if access not in ("owner", "edit"):
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diese Datei zu löschen.",
+        ), 403
+
+    c.execute("SELECT stored_name FROM folder_files WHERE id = ?", (file_id,))
+    row = c.fetchone()
+    if row:
+        file_path = os.path.join(NAS_UPLOAD_DIR, row[0])
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except OSError:
+            pass
+
+    c.execute("DELETE FROM folder_files WHERE id = ?", (file_id,))
+    conn.commit()
+    conn.close()
+
+    if return_to == "note" and note_id:
+        return redirect(f"/note/{note_id}")
+    if folder_id:
+        return redirect(f"/dashboard?folder={folder_id}")
+    return redirect("/dashboard")
+
+
 @app.route("/dashboard", methods=["GET", "POST"])
 def dashboard():
     if "user_id" not in session:
@@ -469,17 +731,8 @@ def dashboard():
         folder_id = request.form.get("folder_id", type=int) or None
 
         if folder_id:
-            c.execute("SELECT user_id FROM folders WHERE id = ?", (folder_id,))
-            f_row = c.fetchone()
-            allowed_target = bool(f_row and f_row[0] == session["user_id"])
-            if not allowed_target:
-                c.execute(
-                    "SELECT permission FROM folder_shares WHERE folder_id = ? AND shared_with_user_id = ?",
-                    (folder_id, session["user_id"]),
-                )
-                s_row = c.fetchone()
-                allowed_target = bool(s_row and s_row[0] == "edit")
-            if not allowed_target:
+            access = get_folder_access(c, folder_id, session["user_id"])
+            if access not in ("owner", "edit"):
                 conn.close()
                 return render_template(
                     "error_403.html",
@@ -549,7 +802,6 @@ def dashboard():
                 message="Sie haben keine Berechtigung, um diesen Ordner zu öffnen.",
             ), 403
 
-        # Eigentümer und alle freigegebenen Mitglieder für diesen Ordner laden
         c.execute(
             "SELECT u.username FROM folders f JOIN users u ON f.user_id = u.id WHERE f.id = ?",
             (active_folder,),
@@ -571,23 +823,58 @@ def dashboard():
             "SELECT id, title, content, created_by, updated_by FROM notes WHERE folder_id = ?",
             (active_folder,),
         )
+        raw_notes = c.fetchall()
+        c.execute(
+            "SELECT id, original_name, file_size, uploaded_by, uploaded_at FROM folder_files WHERE folder_id = ? AND note_id IS NULL ORDER BY id DESC",
+            (active_folder,),
+        )
+        raw_files = c.fetchall()
     else:
         c.execute(
             "SELECT id, title, content, created_by, updated_by FROM notes WHERE user_id = ?",
             (session["user_id"],),
         )
-    raw_notes = c.fetchall()
+        raw_notes = c.fetchall()
+        c.execute(
+            "SELECT id, original_name, file_size, uploaded_by, uploaded_at FROM folder_files WHERE user_id = ? AND folder_id IS NULL AND note_id IS NULL ORDER BY id DESC",
+            (session["user_id"],),
+        )
+        raw_files = c.fetchall()
+
+    # Angehängte Dateien pro Notiz laden
+    note_files_map = {}
+    note_ids = [n[0] for n in raw_notes]
+    if note_ids:
+        placeholders = ",".join("?" for _ in note_ids)
+        c.execute(
+            f"""SELECT id, note_id, original_name, file_size, uploaded_by, uploaded_at
+                FROM folder_files
+                WHERE note_id IN ({placeholders})
+                ORDER BY id DESC""",
+            note_ids,
+        )
+        for row in c.fetchall():
+            note_files_map.setdefault(row[1], []).append(
+                (row[0], row[2], format_file_size(row[3]), row[4], row[5])
+            )
+
     conn.close()
 
     notes = [
         (n[0], n[1], sanitize_html(n[2]), n[3], n[4])
         for n in raw_notes
     ]
+    files = [
+        (f[0], f[1], format_file_size(f[2]), f[3], f[4])
+        for f in raw_files
+    ]
 
     return render_template(
         "dashboard.html",
         username=session["username"],
         notes=notes,
+        note_files_map=note_files_map,
+        files=files,
         folders=folders,
         shared_folders=shared_folders,
         active_folder=active_folder,
@@ -609,7 +896,6 @@ def view_note(note_id):
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
 
-    # PATCH 2: Serverseitige Berechtigungsprüfung gegen IDOR
     access = get_note_access(c, note_id, session["user_id"])
     if not access:
         conn.close()
@@ -630,7 +916,6 @@ def view_note(note_id):
             ), 403
 
         title = request.form["title"].strip()
-        # PATCH 3: HTML-Inhalt bereinigen
         content = sanitize_html(request.form["content"])
         now = datetime.now().strftime("%d.%m.%Y %H:%M")
 
@@ -661,6 +946,15 @@ def view_note(note_id):
     )
 
     c.execute(
+        "SELECT id, original_name, file_size, uploaded_by, uploaded_at FROM folder_files WHERE note_id = ? ORDER BY id DESC",
+        (note_id,),
+    )
+    note_files = [
+        (f[0], f[1], format_file_size(f[2]), f[3], f[4])
+        for f in c.fetchall()
+    ]
+
+    c.execute(
         "SELECT username, action, content, created_at FROM note_history WHERE note_id = ? ORDER BY id DESC",
         (note_id,),
     )
@@ -671,7 +965,14 @@ def view_note(note_id):
     ]
     conn.close()
 
-    return render_template("note_editor.html", note=note, saved=saved, can_edit=can_edit, history=history)
+    return render_template(
+        "note_editor.html",
+        note=note,
+        note_files=note_files,
+        saved=saved,
+        can_edit=can_edit,
+        history=history,
+    )
 
 
 @app.route("/delete-note/<int:note_id>", methods=["POST"])
@@ -684,7 +985,6 @@ def delete_note(note_id):
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
 
-    # PATCH 2: Nur Eigentümer oder Nutzer mit vollem Ordnerzugriff dürfen löschen
     access = get_note_access(c, note_id, session["user_id"])
     if access not in ("owner", "edit"):
         conn.close()
@@ -693,6 +993,17 @@ def delete_note(note_id):
             message="Sie haben keine Berechtigung, um diese Notiz zu löschen.",
         ), 403
 
+    # Verknüpfte Dateien auf dem USB-Stick ebenfalls bereinigen
+    c.execute("SELECT stored_name FROM folder_files WHERE note_id = ?", (note_id,))
+    for (stored_name,) in c.fetchall():
+        file_path = os.path.join(NAS_UPLOAD_DIR, stored_name)
+        try:
+            if os.path.isfile(file_path):
+                os.remove(file_path)
+        except OSError:
+            pass
+
+    c.execute("DELETE FROM folder_files WHERE note_id = ?", (note_id,))
     c.execute("DELETE FROM note_history WHERE note_id = ?", (note_id,))
     c.execute("DELETE FROM notes WHERE id = ?", (note_id,))
     conn.commit()
@@ -708,7 +1019,31 @@ def logout():
     session.clear()
     return redirect("/login")
 
+@app.route("/delete-folder/<int:folder_id>", methods=["POST"])
+def delete_folder(folder_id):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+
+    c.execute("SELECT id FROM folders WHERE id = ? AND user_id = ?", (folder_id, session["user_id"]))
+    if not c.fetchone():
+        conn.close()
+        return render_template(
+            "error_403.html",
+            message="Sie haben keine Berechtigung, um diesen Ordner zu löschen.",
+        ), 403
+
+    c.execute("UPDATE notes SET folder_id = NULL WHERE folder_id = ? AND user_id = ?", (folder_id, session["user_id"]))
+    c.execute("DELETE FROM folder_shares WHERE folder_id = ?", (folder_id,))
+    c.execute("DELETE FROM folders WHERE id = ? AND user_id = ?", (folder_id, session["user_id"]))
+    conn.commit()
+    conn.close()
+
+    return redirect("/dashboard")
 
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=False)
+
