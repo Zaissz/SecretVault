@@ -872,7 +872,29 @@ def dashboard():
     bg_row = c.fetchone()
     bg_image = (bg_row[0] or "") if bg_row else ""
     bg_blur = (bg_row[1] or 0) if bg_row else 0
-
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN first_name TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN last_name TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    c.execute(
+        "SELECT first_name, last_name, email, avatar, bg_image, bg_blur FROM users WHERE id = ?",
+        (session["user_id"],),
+    )
+    u_row = c.fetchone()
+    first_name = (u_row[0] or "") if u_row else ""
+    last_name = (u_row[1] or "") if u_row else ""
+    email = (u_row[2] or "") if u_row else ""
+    avatar = (u_row[3] or "") if u_row else ""
+    bg_image = (u_row[4] or "") if u_row else ""
+    bg_blur = (u_row[5] or 0) if u_row else 0
     conn.close()
 
     notes = [
@@ -1168,6 +1190,114 @@ def serve_bg_image(filename):
         return send_file(local_path)
 
     return "", 404
+ALLOWED_IMG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+LOCAL_MEDIA_DIR = os.path.join(app.instance_path, "media")
+
+
+def _remove_media_file(filename):
+    if not filename:
+        return
+    for base_dir in (NAS_UPLOAD_DIR, LOCAL_MEDIA_DIR):
+        candidate = os.path.join(base_dir, filename)
+        try:
+            if os.path.isfile(candidate):
+                os.remove(candidate)
+        except OSError:
+            pass
+
+
+def _save_media_file(uploaded, prefix):
+    ext = os.path.splitext(uploaded.filename)[1].lower()
+    if ext not in ALLOWED_IMG_EXTS:
+        return None
+    stored_name = f"{prefix}_{uuid.uuid4().hex}{ext}"
+    try:
+        os.makedirs(NAS_UPLOAD_DIR, exist_ok=True)
+        uploaded.save(os.path.join(NAS_UPLOAD_DIR, stored_name))
+        return stored_name
+    except OSError:
+        uploaded.seek(0)
+        try:
+            os.makedirs(LOCAL_MEDIA_DIR, exist_ok=True)
+            uploaded.save(os.path.join(LOCAL_MEDIA_DIR, stored_name))
+            return stored_name
+        except OSError:
+            return None
+
+
+def _send_media_file(filename):
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        return "", 403
+    nas_path = os.path.join(NAS_UPLOAD_DIR, filename)
+    local_path = os.path.join(LOCAL_MEDIA_DIR, filename)
+    try:
+        if os.path.isfile(nas_path):
+            return send_file(nas_path)
+    except OSError:
+        pass
+    if os.path.isfile(local_path):
+        return send_file(local_path)
+    return "", 404
+
+
+@app.route("/update-profile", methods=["POST"])
+def update_profile():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    first_name = request.form.get("first_name", "").strip()
+    last_name = request.form.get("last_name", "").strip()
+    email = request.form.get("email", "").strip()
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute(
+        "UPDATE users SET first_name = ?, last_name = ?, email = ? WHERE id = ?",
+        (first_name, last_name, email, session["user_id"]),
+    )
+    conn.commit()
+    conn.close()
+    return redirect("/dashboard")
+
+
+@app.route("/update-avatar", methods=["POST"])
+def update_avatar():
+    if "user_id" not in session:
+        return redirect("/login")
+
+    uploaded = request.files.get("avatar_file")
+    if uploaded and uploaded.filename:
+        conn = sqlite3.connect("database.db")
+        c = conn.cursor()
+        c.execute("SELECT avatar FROM users WHERE id = ?", (session["user_id"],))
+        row = c.fetchone()
+        old_avatar = (row[0] or "") if row else ""
+
+        stored_name = _save_media_file(uploaded, "avatar")
+        if stored_name:
+            if old_avatar:
+                _remove_media_file(old_avatar)
+            c.execute("UPDATE users SET avatar = ? WHERE id = ?", (stored_name, session["user_id"]))
+            conn.commit()
+        conn.close()
+
+    return redirect("/dashboard")
+
+
+@app.route("/avatar/<filename>")
+def serve_avatar(filename):
+    if "user_id" not in session:
+        return redirect("/login")
+
+    conn = sqlite3.connect("database.db")
+    c = conn.cursor()
+    c.execute("SELECT avatar FROM users WHERE id = ?", (session["user_id"],))
+    row = c.fetchone()
+    conn.close()
+
+    if not row or not row[0] or row[0] != filename:
+        return "", 403
+    return _send_media_file(filename)
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=False)

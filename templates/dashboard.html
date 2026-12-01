@@ -289,6 +289,54 @@
             color: var(--text-primary);
             font-weight: 500;
         }
+        .profile-menu-wrap { position: relative; }
+        .profile-trigger {
+            width: 40px; height: 40px; border-radius: 50%; padding: 0;
+            border: 2px solid var(--border-strong); background: var(--bg-surface);
+            color: var(--text-primary); font-weight: 700; cursor: pointer;
+            overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .profile-trigger:hover, .profile-trigger[aria-expanded="true"] { border-color: var(--accent); }
+        .profile-trigger img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .profile-popover {
+            display: none; position: fixed; top: 68px; right: 36px; width: 350px;
+            max-width: calc(100vw - 24px); max-height: calc(100vh - 88px); overflow-y: auto;
+            background: var(--bg-surface); border: 1px solid var(--border-strong);
+            border-radius: 12px; padding: 18px; box-shadow: 0 14px 34px var(--shadow-heavy); z-index: 1500;
+        }
+        .profile-popover.open { display: block; }
+
+        .avatar-hero-wrap {
+            position: relative; width: 92px; height: 92px; margin: 0 auto 14px;
+            border-radius: 50%; overflow: hidden; border: 2px solid var(--accent); cursor: pointer;
+        }
+        .avatar-hero-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .avatar-hover-overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.72);
+            color: #fff; font-size: 0.75rem; font-weight: 600; text-align: center;
+            display: flex; align-items: center; justify-content: center; padding: 8px;
+            opacity: 0; transition: opacity 0.18s ease;
+        }
+        .avatar-hero-wrap:hover .avatar-hover-overlay { opacity: 1; }
+
+        .menu-action-btn {
+            width: 100%; text-align: left; background: var(--bg-body); color: var(--text-primary);
+            border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px;
+            margin-bottom: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+        }
+        .menu-action-btn:hover { border-color: var(--accent); }
+        .menu-section {
+            display: none; background: var(--bg-body); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 12px; margin-bottom: 10px;
+        }
+        .menu-section.open { display: block; }
+        .menu-logout {
+            display: block; text-align: center; margin-top: 10px; padding: 9px 12px;
+            border-radius: 8px; border: 1px solid var(--danger); color: var(--danger);
+            text-decoration: none; font-weight: 700; font-size: 0.9rem;
+        }
+        .menu-logout:hover { background: var(--danger); color: #fff; }
 
         /* Dateivorschau vor dem Upload */
         .file-preview-box {
@@ -528,12 +576,91 @@
                         {% endif %}
                     </div>
                 </div>
-                <div class="topbar-right">
-                    <button type="button" class="theme-switch" id="theme-toggle" title="Dark / Light Mode wechseln" aria-label="Theme wechseln">
-                        <span class="theme-thumb" id="theme-thumb">🌙</span>
+               <div class="topbar-right profile-menu-wrap">
+                    <button type="button" class="profile-trigger" id="profile-trigger"
+                            aria-expanded="false" title="Konto & Einstellungen">
+                        {% if avatar %}
+                            <img src="/avatar/{{ avatar }}" alt="Profilbild">
+                        {% else %}
+                            <span>{{ (username or 'U')[:1] | upper }}</span>
+                        {% endif %}
                     </button>
-                    <span class="username">Hallo, <strong>{{ username }}</strong></span>
-                    <a class="logout" href="/logout">Ausloggen</a>
+
+                    <div class="profile-popover" id="profile-popover">
+                        <!-- Großes Profilbild mit Hover zum Ändern -->
+                        <form method="POST" action="/update-avatar" enctype="multipart/form-data" id="avatar-auto-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label class="avatar-hero-wrap" for="avatar-file-input" title="Profilbild ändern">
+                                {% if avatar %}
+                                    <img src="/avatar/{{ avatar }}" alt="Großes Profilbild">
+                                {% else %}
+                                    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;background:var(--bg-body);">
+                                        {{ (username or 'U')[:1] | upper }}
+                                    </div>
+                                {% endif %}
+                                <span class="avatar-hover-overlay">📷 Profilbild ändern</span>
+                            </label>
+                            <input type="file" name="avatar_file" id="avatar-file-input"
+                                   accept=".png,.jpg,.jpeg,.webp,.gif" style="display:none;">
+                        </form>
+
+                        <!-- Button: Profil (Benutzername, Vor-/Nachname, E-Mail, Passwort zurücksetzen) -->
+                        <button type="button" class="menu-action-btn" data-toggle-section="menu-profile-section">
+                            👤 Profil
+                        </button>
+                        <div class="menu-section" id="menu-profile-section">
+                            <form method="POST" action="/update-profile">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <label>Benutzername</label>
+                                <input type="text" value="{{ username }}" readonly style="opacity:0.75;">
+
+                                <label>Vorname</label>
+                                <input type="text" name="first_name" value="{{ first_name or '' }}" placeholder="Vorname">
+
+                                <label>Nachname</label>
+                                <input type="text" name="last_name" value="{{ last_name or '' }}" placeholder="Nachname">
+
+                                <label>E-Mail-Adresse</label>
+                                <input type="email" name="email" value="{{ email or '' }}" placeholder="name@beispiel.de">
+
+                                <button class="btn-save" type="submit" style="padding:9px;font-size:0.9rem;">Profil speichern</button>
+                            </form>
+                            <div style="margin-top:10px;text-align:center;">
+                                <a href="/forgot-password" class="btn-secondary" style="display:block;">🔑 Passwort zurücksetzen</a>
+                            </div>
+                        </div>
+
+                        <!-- Button: Dark / Light Mode -->
+                        <button type="button" class="menu-action-btn" id="theme-toggle">
+                            <span id="theme-menu-label">🌙 Dark / Light Mode wechseln</span>
+                        </button>
+
+                        <!-- Button: Hintergrund & Blur (0-100) -->
+                        <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
+                            🖼️ Hintergrund & Blur
+                        </button>
+                        <div class="menu-section" id="menu-bg-section">
+                            <form method="POST" action="/update-background" enctype="multipart/form-data">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <label>Hintergrundbild (PNG, JPG, WEBP, GIF)</label>
+                                <input type="file" name="bg_file" accept=".png,.jpg,.jpeg,.webp,.gif">
+
+                                <label>Blur-Effekt: <strong id="blur-value-label">{{ bg_blur or 0 }}</strong> / 100</label>
+                                <input type="range" id="bg-blur-slider" name="bg_blur" min="0" max="100" value="{{ bg_blur or 0 }}">
+
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button class="btn-save" type="submit" style="flex:1;padding:9px;font-size:0.9rem;">Speichern</button>
+                                    {% if bg_image %}
+                                        <button class="btn-secondary" type="submit" name="remove_bg" value="1">Bild entfernen</button>
+                                    {% endif %}
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- Ausloggen-Button im Menü -->
+                        <a class="menu-logout" href="/logout">Ausloggen</a>
+                    </div>
+                </div>
                 </div>
             </div>
 
@@ -741,23 +868,6 @@
                         </form>
                     </section>
                     {% endif %}
-                    <form method="POST" action="/update-background" enctype="multipart/form-data" class="card" style="margin-top: 24px;">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <h3 style="margin-top: 0;">🖼️ Hintergrund & Blur</h3>
-
-    <label>Hintergrundbild (PNG, JPG, WEBP, GIF)</label>
-    <input type="file" name="bg_file" accept=".png,.jpg,.jpeg,.webp,.gif">
-
-    <label>Blur-Effekt: <strong id="blur-value-label">{{ bg_blur or 0 }}</strong> / 100</label>
-    <input type="range" id="bg-blur-slider" name="bg_blur" min="0" max="100" value="{{ bg_blur or 0 }}">
-
-    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-        <button class="btn-save" type="submit" style="flex: 1;">Speichern</button>
-        {% if bg_image %}
-            <button class="btn-secondary" type="submit" name="remove_bg" value="1">Bild entfernen</button>
-        {% endif %}
-    </div>
-</form>
                     <!-- Desktop-Vorschau-Editor -->
                     <section class="card" id="preview-editor-panel" style="display: none; margin-top: 32px;">
                         <div class="preview-header">
@@ -798,12 +908,15 @@
         const html = document.documentElement;
         requestAnimationFrame(() => html.classList.add("sidebar-animate"));
 
-        // Dark / Light Mode umschalten
         const themeToggle = document.getElementById("theme-toggle");
-        const themeThumb = document.getElementById("theme-thumb");
+        const themeMenuLabel = document.getElementById("theme-menu-label");
 
         function syncThemeIcon() {
-            themeThumb.textContent = html.classList.contains("light-mode") ? "☀️" : "🌙";
+            if (!themeMenuLabel) return;
+            const isLight = html.classList.contains("light-mode");
+            themeMenuLabel.textContent = isLight
+                ? "☀️ Light Mode aktiv (zu Dark wechseln)"
+                : "🌙 Dark Mode aktiv (zu Light wechseln)";
         }
         syncThemeIcon();
 
@@ -1034,14 +1147,35 @@ await fetch(`/note/${currentNoteId}`, {
                 clearFileBtn.addEventListener("click", resetFilePreview);
             }
         }
-const bgBlurSlider = document.getElementById("bg-blur-slider");
-        const blurValueLabel = document.getElementById("blur-value-label");
-        const customBgImg = document.querySelector("#custom-bg-layer div");
-        if (bgBlurSlider && blurValueLabel) {
-            bgBlurSlider.addEventListener("input", () => {
-                blurValueLabel.textContent = bgBlurSlider.value;
-                if (customBgImg) {
-                    customBgImg.style.filter = `blur(${bgBlurSlider.value * 0.25}px)`;
+const profileTrigger = document.getElementById("profile-trigger");
+        const profilePopover = document.getElementById("profile-popover");
+        if (profileTrigger && profilePopover) {
+            profileTrigger.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const isOpen = profilePopover.classList.toggle("open");
+                profileTrigger.setAttribute("aria-expanded", String(isOpen));
+            });
+            document.addEventListener("click", (e) => {
+                if (!profilePopover.contains(e.target) && !profileTrigger.contains(e.target)) {
+                    profilePopover.classList.remove("open");
+                    profileTrigger.setAttribute("aria-expanded", "false");
+                }
+            });
+        }
+
+        document.querySelectorAll("[data-toggle-section]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const target = document.getElementById(btn.dataset.toggleSection);
+                if (target) target.classList.toggle("open");
+            });
+        });
+
+        const avatarFileInput = document.getElementById("avatar-file-input");
+        const avatarAutoForm = document.getElementById("avatar-auto-form");
+        if (avatarFileInput && avatarAutoForm) {
+            avatarFileInput.addEventListener("change", () => {
+                if (avatarFileInput.files && avatarFileInput.files.length > 0) {
+                    avatarAutoForm.submit();
                 }
             });
         }
