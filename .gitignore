@@ -1,3 +1,26 @@
-.vs/
+# Python & Cache
 __pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Datenbanken & lokale Uploads
 *.db
+*.sqlite
+*.sqlite3
+uploads/
+instance/
+
+# Umgebungsvariablen / Geheimnisse
+.env
+*.local
+
+# IDE / Systemdateien
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.vs/

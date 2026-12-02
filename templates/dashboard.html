@@ -75,6 +75,8 @@
             flex-shrink: 0;
             z-index: 100;
             margin-left: -265px;
+            display: flex;
+            flex-direction: column;
         }
         html.sidebar-open .sidebar { margin-left: 0; }
         html.sidebar-animate .sidebar { transition: margin-left 0.22s ease, transform 0.22s ease, background-color 0.25s ease; }
@@ -114,6 +116,87 @@
         .slide-form button { width: 100%; padding: 7px; background: var(--accent); color: var(--accent-text); border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
 
         .divider { border: none; border-top: 1px solid var(--border-color); margin: 12px 0; }
+
+        /* Untere FRITZ!Box-NAS-Kachel in der Sidebar */
+        .fritz-dock-card {
+            margin-top: auto;
+            padding: 12px;
+            border-radius: 10px;
+            background: var(--bg-body);
+            border: 1px solid var(--border-strong);
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.14s ease;
+        }
+        .fritz-dock-card:hover {
+            border-color: var(--accent);
+            background: var(--bg-hover);
+            transform: translateY(-1px);
+        }
+        .fritz-dock-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .fritz-dock-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .fritz-dock-count {
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: var(--accent);
+            background: var(--bg-selected);
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+        .fritz-dock-sub {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            line-height: 1.35;
+        }
+/* Schwebende FRITZ!Box-Ordnerkachel unten links (wie aufgeklappter Launcher-Ordner) */
+        .modal-backdrop.fritz-popover-backdrop {
+            background: transparent;
+            justify-content: flex-start;
+            align-items: flex-end;
+            padding: 16px 16px 108px 14px;
+            pointer-events: auto;
+        }
+        .fritz-modal-card {
+            width: 100%;
+            max-width: 460px;
+            max-height: 70vh;
+            overflow-y: auto;
+            padding: 18px;
+            border-radius: 16px;
+            background: var(--bg-surface);
+            backdrop-filter: blur(18px);
+            border: 1px solid var(--border-strong);
+            box-shadow: 0 18px 42px var(--shadow-heavy);
+            pointer-events: auto;
+            transform-origin: bottom left;
+            opacity: 0;
+            transform: scale(0.28) translateY(14px);
+            transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.16s ease;
+        }
+        .modal-backdrop.fritz-popover-backdrop.open .fritz-modal-card {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+        }
+        .fritz-modal-list {
+            margin-top: 8px;
+            max-height: 44vh;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            background: var(--bg-body);
+        }        
 
         /* Kontextmenü */
         .context-menu { display: none; position: fixed; background: var(--bg-surface-solid); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; box-shadow: 0 10px 28px var(--shadow-heavy); z-index: 1000; width: 188px; }
@@ -204,8 +287,9 @@
         .member-chip.edit { border-color: var(--success); }
         .member-role { color: var(--text-muted); font-size: 0.75rem; }
 
-        /* Haupt-Explorer-Raster: Liste/Kacheln links/mitte + Vorschau-/Aktionsbereich rechts */
-        .explorer-workspace { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+        /* Haupt-Explorer-Raster: volle Breite bis rechts eine Notiz zur Vorschau angeklickt wird */
+        .explorer-workspace { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: start; }
+        .explorer-workspace.has-preview { grid-template-columns: 1.3fr 1fr; }
         .explorer-pane { min-width: 0; }
 
         .pane-heading {
@@ -213,9 +297,9 @@
             margin: 0 0 10px; font-size: 0.95rem; font-weight: 600; color: var(--text-primary);
         }
 
-        /* DETAILANSICHT (Tabellen-/Zeilenstil wie Explorer -> Details) */
+        /* DETAILANSICHT */
         .detail-header {
-            display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(110px, 1.3fr) minmax(90px, 1fr) 86px;
+            display: grid; grid-template-columns: minmax(170px, 2fr) minmax(110px, 1.2fr) minmax(85px, 0.9fr) minmax(115px, 1.1fr) 76px;
             gap: 10px; padding: 7px 14px; font-size: 0.76rem; font-weight: 600;
             color: var(--text-muted); border-bottom: 1px solid var(--border-strong);
             background: var(--bg-surface); backdrop-filter: blur(12px);
@@ -234,7 +318,7 @@
 
         /* Einzelnes Element (Notiz) */
         .note {
-            display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(110px, 1.3fr) minmax(90px, 1fr) 86px;
+            display: grid; grid-template-columns: minmax(170px, 2fr) minmax(110px, 1.2fr) minmax(85px, 0.9fr) minmax(115px, 1.1fr) 76px;
             align-items: center; gap: 10px; padding: 10px 14px;
             border-bottom: 1px solid var(--border-color); cursor: pointer;
             transition: background-color 0.14s ease, border-color 0.14s ease;
@@ -247,69 +331,11 @@
         .item-icon { font-size: 1.15rem; flex-shrink: 0; }
         .note strong.note-title { font-size: 0.92rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .note-meta { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .note-type-col { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
-        .note-preview { display: none; } /* Im Detailmodus ausgeblendet, in Vorschau oder Kacheln sichtbar */
+        .note-type-col, .note-date-col { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
+        .note-preview { display: none; }
         .note-attachments { display: none; }
         .note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
         .open-note-link { display: none; }
-
-        /* Untere FRITZ!Box-NAS-Kachel in der Sidebar */
-        .sidebar { display: flex; flex-direction: column; }
-        .fritz-dock-card {
-            margin-top: auto;
-            padding: 12px;
-            border-radius: 10px;
-            background: var(--bg-body);
-            border: 1px solid var(--border-strong);
-            cursor: pointer;
-            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.14s ease;
-        }
-        .fritz-dock-card:hover {
-            border-color: var(--accent);
-            background: var(--bg-hover);
-            transform: translateY(-1px);
-        }
-        .fritz-dock-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            margin-bottom: 6px;
-        }
-        .fritz-dock-title {
-            font-size: 0.88rem;
-            font-weight: 700;
-            color: var(--text-primary);
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-        .fritz-dock-count {
-            font-size: 0.74rem;
-            font-weight: 700;
-            color: var(--accent);
-            background: var(--bg-selected);
-            padding: 2px 7px;
-            border-radius: 999px;
-        }
-        .fritz-dock-sub {
-            font-size: 0.76rem;
-            color: var(--text-muted);
-            line-height: 1.35;
-        }
-        .fritz-modal-card {
-            max-width: 660px;
-            max-height: 88vh;
-            overflow-y: auto;
-        }
-        .fritz-modal-list {
-            margin-top: 14px;
-            max-height: 260px;
-            overflow-y: auto;
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            background: var(--bg-body);
-        }
 
         /* KACHELANSICHT für Notizen */
         .explorer-workspace.view-tiles .note {
@@ -323,7 +349,8 @@
         .explorer-workspace.view-tiles .item-icon { font-size: 1.5rem; }
         .explorer-workspace.view-tiles .note strong.note-title { white-space: normal; font-size: 0.96rem; }
         .explorer-workspace.view-tiles .note-meta { white-space: normal; font-size: 0.74rem; }
-        .explorer-workspace.view-tiles .note-type-col { display: none; }
+        .explorer-workspace.view-tiles .note-type-col,
+        .explorer-workspace.view-tiles .note-date-col { display: none; }
         .explorer-workspace.view-tiles .note-preview {
             display: block; font-size: 0.82rem; color: var(--text-secondary);
             max-height: 62px; overflow: hidden; margin: 2px 0; line-height: 1.4;
@@ -348,32 +375,17 @@
         .attachment-chip:hover { border-color: var(--accent); color: var(--accent); }
         .attachment-size { color: var(--text-muted); font-size: 0.72rem; }
 
-        /* DATEILISTE (Detail & Kacheln) */
-        .files-section { margin-top: 22px; }
-        .files-container {
-            background: var(--bg-surface); backdrop-filter: blur(12px);
-            border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden;
-        }
-        .explorer-workspace.view-tiles .files-container {
-            background: transparent; backdrop-filter: none; border: none; border-radius: 0;
-            display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
-        }
+        /* DATEILISTE im FRITZ!Box-NAS-Modal */
         .file-item {
             display: flex; justify-content: space-between; align-items: center;
             gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border-color);
         }
         .file-item:last-child { border-bottom: none; }
         .file-item:hover { background: var(--bg-hover); }
-        .explorer-workspace.view-tiles .file-item {
-            flex-direction: column; align-items: stretch; padding: 14px;
-            background: var(--bg-surface); backdrop-filter: blur(12px);
-            border: 1px solid var(--border-color); border-radius: 8px;
-        }
         .file-info { flex: 1; min-width: 0; }
         .file-name { font-weight: 600; color: var(--text-primary); word-break: break-word; font-size: 0.9rem; }
         .file-meta { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
         .file-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-        .explorer-workspace.view-tiles .file-actions { justify-content: flex-end; margin-top: 6px; }
 
         .btn-download { background: var(--bg-body); color: var(--accent); border: 1px solid var(--border-color); padding: 4px 9px; border-radius: 5px; text-decoration: none; font-size: 0.78rem; font-weight: 600; }
         .btn-download:hover { border-color: var(--accent); }
@@ -388,7 +400,7 @@
         .btn-confirm-yes { background: #ef4444; color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 0.76rem; font-weight: bold; cursor: pointer; }
         .btn-confirm-no { background: var(--bg-body); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; font-size: 0.76rem; cursor: pointer; }
 
-        /* Rechter Bereich: Vorschau & Aktionen (Notiz anlegen / Upload) */
+        /* Karten, Formulare & Vorschau-Editor */
         .card {
             background: var(--bg-surface); backdrop-filter: blur(12px);
             padding: 20px; border-radius: 10px; border: 1px solid var(--border-color);
@@ -412,9 +424,6 @@
         .mini-editor { min-height: 230px; max-height: 420px; overflow-y: auto; background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; color: var(--text-primary); font-size: 0.95rem; line-height: 1.6; outline: none; margin-bottom: 12px; }
         .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
         .preview-status { color: var(--success); font-size: 0.88rem; font-weight: 600; }
-
-        .upload-card { margin-top: 20px; }
-        .upload-hint { font-size: 0.8rem; color: var(--text-muted); margin: 8px 0 14px; }
 
         .file-dropzone {
             position: relative; display: flex; align-items: center; gap: 10px;
@@ -478,7 +487,7 @@
         }
         .menu-logout:hover { background: var(--danger); color: #fff; }
 
-        /* Teilen-Modal */
+        /* Modals */
         .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; justify-content: center; align-items: center; padding: 16px; }
         .modal-backdrop.open { display: flex; }
         .modal { background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; width: 100%; max-width: 440px; }
@@ -524,18 +533,15 @@
         }
 
         @media (max-width: 980px) {
-            .explorer-workspace { grid-template-columns: 1fr; }
+            .explorer-workspace.has-preview { grid-template-columns: 1fr; }
         }
         @media (max-width: 768px) {
             .main { padding: 14px; }
             .detail-header, .note { grid-template-columns: 1.6fr 1fr 70px; }
-            .note-type-col, .detail-header span:nth-child(3) { display: none; }
+            .note-type-col, .note-date-col, .detail-header span:nth-child(3), .detail-header span:nth-child(4) { display: none; }
             .sidebar { position: fixed; top: 0; left: 0; height: 100vh; width: 80%; max-width: 280px; margin-left: 0; transform: translateX(-100%); box-shadow: 4px 0 20px var(--shadow-heavy); }
             html.sidebar-open .sidebar { transform: translateX(0); }
             .close-btn { display: block; }
-            .note { cursor: default; }
-            #preview-editor-panel { display: none !important; }
-            #new-note-panel { display: block !important; }
         }
     </style>
 </head>
@@ -619,15 +625,15 @@
             </ul>
         {% endif %}
 
+        <!-- FRITZ!Box NAS Sammlung unten links -->
         <div class="fritz-dock-card" id="open-fritz-modal" role="button" tabindex="0"
-             title="FRITZ!Box-NAS Dateien ansehen und hochladen">
+             title="Gesammelte Dateien auf dem FRITZ!Box-NAS ansehen">
             <div class="fritz-dock-top">
                 <span class="fritz-dock-title">💾 FRITZ!Box NAS</span>
                 <span class="fritz-dock-count">{{ files|length }}</span>
             </div>
-            <div class="fritz-dock-sub">Dateien einsehen &amp; hochladen</div>
+            <div class="fritz-dock-sub">Gesammelte Dateien ansehen</div>
         </div>
-
     </aside>
 
     <!-- Rechtsklick-Kontextmenü für Ordner -->
@@ -655,7 +661,6 @@
             <button type="button" class="emoji-btn" data-icon="" title="Symbol entfernen">✕</button>
         </div>
         <button type="button" class="win-btn" id="ctx-upload-folder-btn" style="width: 100%; justify-content: center; margin-top: 8px;">📤 Datei hochladen</button>
-        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 10px 0;">
         <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 10px 0;">
         <form id="delete-folder-form" method="POST" action="/delete-folder/0" style="margin: 0;"
               onsubmit="return confirm('Ordner wirklich löschen? Enthaltene Notizen bleiben unter Alle Notizen erhalten.');">
@@ -725,56 +730,39 @@
     </div>
     {% endif %}
 
-    <!-- FRITZ!Box-NAS Modal (Dateien ansehen & hochladen) -->
-    <div class="modal-backdrop" id="fritz-modal">
+    <!-- FRITZ!Box-NAS Modal (reine Dateisammlung) -->
+
+    <div class="modal-backdrop fritz-popover-backdrop" id="fritz-modal">
         <div class="modal fritz-modal-card">
             <div class="modal-header">
-                <h3>💾 FRITZ!Box-Stick – Dateien</h3>
+                <h3>💾 FRITZ!Box NAS – Datei-Sammlung</h3>
                 <button type="button" class="btn-secondary" id="close-fritz-modal">✕</button>
             </div>
 
-            {% if can_edit_folder %}
-                <form method="POST" action="/upload-file" enctype="multipart/form-data">
+{% if can_edit_folder %}
+                <form method="POST" action="/upload-file" enctype="multipart/form-data" id="fritz-upload-form" style="margin-bottom: 10px;">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     {% if active_folder %}
                         <input type="hidden" name="folder_id" value="{{ active_folder }}">
                     {% endif %}
-
-                    <label>Notiz zuweisen (optional)</label>
-                    <select name="note_id">
-                        <option value="">Keine Notiz (nur im Ordner ablegen)</option>
-                        {% for note in notes %}
-                            <option value="{{ note[0] }}">📝 {{ note[1] }}</option>
-                        {% endfor %}
-                    </select>
-
-                    <label style="margin-bottom: 8px;">Datei auswählen (max. 25 MB)</label>
-                    <label class="file-dropzone" id="file-dropzone">
-                        <input type="file" name="file" id="nas-file-input" required>
-                        <span class="file-pick-btn">📁 Datei auswählen</span>
-                        <span class="file-chosen-name" id="file-chosen-name">Keine Datei ausgewählt</span>
+                    <label class="file-dropzone" id="fritz-dropzone" style="padding: 8px 10px;">
+                        <input type="file" name="file" id="fritz-file-input" required>
+                        <span class="file-pick-btn" style="padding: 5px 11px; font-size: 0.82rem;">➕ Datei hinzufügen</span>
+                        <span class="file-chosen-name" id="fritz-chosen-name" style="font-size: 0.82rem;">Datei auswählen oder hierher ziehen...</span>
                     </label>
-
-                    <div class="file-preview-box" id="file-preview-box">
-                        <div class="file-preview-header">
-                            <div class="file-preview-meta" id="file-preview-meta"></div>
-                            <button type="button" class="btn-clear-file" id="clear-file-btn" title="Auswahl entfernen">✕</button>
-                        </div>
-                        <div id="file-preview-content"></div>
-                    </div>
-
-                    <div style="margin-top: 14px;">
-                        <button class="btn-save" type="submit">📤 Hochladen</button>
-                    </div>
                 </form>
-            {% else %}
-                <p style="color: var(--text-muted); margin: 0 0 12px;">Nur Einsicht – Uploads sind in diesem geteilten Ordner deaktiviert.</p>
             {% endif %}
+            <input type="search" id="fritz-modal-search" placeholder="🔍 Dateien in dieser Ansicht filtern..."
+                   style="margin-bottom: 6px;">
 
             <div class="fritz-modal-list" id="files-container">
                 {% if files %}
                     {% for file in files %}
-                        <div class="file-item" data-search-text="{{ (file[1] ~ ' ' ~ file[3]) | lower }}">
+                        <div class="file-item"
+                             style="cursor: pointer;"
+                             data-file-id="{{ file[0] }}"
+                             data-file-name="{{ file[1] }}"
+                             data-search-text="{{ (file[1] ~ ' ' ~ file[3]) | lower }}">
                             <div class="file-info">
                                 <div class="file-name">📄 {{ file[1] }}</div>
                                 <div class="file-meta">
@@ -965,8 +953,35 @@
                                 <span id="theme-menu-label">🌙 Dark / Light Mode wechseln</span>
                             </button>
 
-                            <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
-                                🖼️ Hintergrund & Blur
+                           <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
+    🖼️ Hintergrund & Blur
+</button>
+<button type="button" class="menu-action-btn" data-toggle-section="menu-color-section">
+    🎨 Akzentfarbe & Sättigung
+</button>
+<div class="menu-section" id="menu-color-section">
+    <label style="margin-bottom: 6px;">Farbtabelle (Farbton)</label>
+    <div id="accent-swatches" style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px;">
+        <button type="button" class="theme-mini-btn" data-hue="199" style="background: hsl(199, 85%, 52%); color: #0f172a; height: 26px;" title="Sky"> </button>
+        <button type="button" class="theme-mini-btn" data-hue="142" style="background: hsl(142, 72%, 45%); color: #0f172a; height: 26px;" title="Grün"> </button>
+        <button type="button" class="theme-mini-btn" data-hue="262" style="background: hsl(262, 80%, 62%); color: #0f172a; height: 26px;" title="Violett"> </button>
+        <button type="button" class="theme-mini-btn" data-hue="38" style="background: hsl(38, 90%, 52%); color: #0f172a; height: 26px;" title="Amber"> </button>
+        <button type="button" class="theme-mini-btn" data-hue="346" style="background: hsl(346, 82%, 56%); color: #0f172a; height: 26px;" title="Rose"> </button>
+        <button type="button" class="theme-mini-btn" data-hue="174" style="background: hsl(174, 75%, 44%); color: #0f172a; height: 26px;" title="Teal"> </button>
+    </div>
+
+    <label for="hue-slider">Farbton: <strong id="hue-value-label">199°</strong></label>
+    <input type="range" id="hue-slider" min="0" max="360" value="199"
+           style="background: linear-gradient(to right, #ff3b30, #ffcc00, #34c759, #00c7be, #007aff, #af52de, #ff2d55); height: 10px; border-radius: 999px; padding: 0;">
+
+    <label for="light-slider" style="margin-top: 8px;">Helligkeit / Pastell: <strong id="light-value-label">58%</strong></label>
+<input type="range" id="light-slider" min="25" max="88" value="58">
+
+<div style="display: flex; gap: 6px; margin-top: 6px;">
+    <button type="button" class="theme-mini-btn" id="preset-pastel-btn" style="flex: 1;">🌸 Pastell</button>
+    <button type="button" class="theme-mini-btn" id="preset-vivid-btn" style="flex: 1;">⚡ Kräftig</button>
+    <button type="button" class="btn-secondary" id="reset-accent-btn" style="margin-top: 0; flex: 1;">↺ Standard</button>
+</div>
                             </button>
                             <div class="menu-section" id="menu-bg-section">
                                 <form method="POST" action="/update-background" enctype="multipart/form-data">
@@ -1004,21 +1019,22 @@
                 </div>
             </div>
 
-            <!-- Kommandoleiste (Ansicht Details / Kacheln, Teilen, Neue Notiz) -->
+            <!-- Kommandoleiste -->
             <div class="command-bar">
-<div class="command-left">
-    {% if can_edit_folder %}
-        <button type="button" class="win-btn primary" id="cmd-new-note">➕ Neue Notiz</button>
-        {% if active_folder %}
-            <button type="button" class="win-btn" id="open-folder-upload-modal">📤 In diesen Ordner hochladen</button>
-        {% endif %}
-    {% endif %}
-    {% if active_folder %}
-        <button type="button" class="win-btn" id="open-share-modal">
-            {% if is_folder_owner %}👥 Teilen & Rechte{% else %}👥 Mitglieder ({{ folder_shares_list|length + 1 }}){% endif %}
-        </button>
-    {% endif %}
-</div>
+                <div class="command-left">
+                    {% if can_edit_folder %}
+                        <button type="button" class="win-btn primary" id="cmd-new-note">➕ Neue Notiz</button>
+                        {% if active_folder %}
+                            <button type="button" class="win-btn" id="open-folder-upload-modal">📤 In diesen Ordner hochladen</button>
+                        {% endif %}
+                    {% endif %}
+                    {% if active_folder %}
+                        <button type="button" class="win-btn" id="open-share-modal">
+                            {% if is_folder_owner %}👥 Teilen & Rechte{% else %}👥 Mitglieder ({{ folder_shares_list|length + 1 }}){% endif %}
+                        </button>
+                    {% endif %}
+                </div>
+
                 <div class="command-right">
                     <span style="font-size: 0.78rem; color: var(--text-muted);">Ansicht:</span>
                     <div class="view-switch" role="group" aria-label="Ansichtsmodus wählen">
@@ -1059,6 +1075,7 @@
                         <span>Name</span>
                         <span>Autor / Zuletzt bearbeitet</span>
                         <span>Typ</span>
+                        <span>Erstellungsdatum</span>
                         <span style="text-align: right;">Aktion</span>
                     </div>
 
@@ -1078,7 +1095,9 @@
                                     <div class="note-type-col">
                                         Notiz{% if attached_files %} ({{ attached_files|length }} 📎){% endif %}
                                     </div>
-
+                                    <div class="note-date-col">
+                                        {{ note[5] }}
+                                    </div>
                                     <div class="note-preview">{{ note[2] | safe }}</div>
 
                                     {% if attached_files %}
@@ -1125,53 +1144,66 @@
                         {% endif %}
                     </div>
 
-<!-- Neue-Notiz-Modal (inkl. optionalem Dateianhang) -->
-    {% if can_edit_folder %}
-    <div class="modal-backdrop" id="new-note-modal">
-        <div class="modal">
-            <div class="modal-header">
-                <h3>📝 Neue Notiz anlegen</h3>
-                <button type="button" class="btn-secondary" id="close-new-note-modal">✕</button>
-            </div>
+                    <!-- Inline-Panel: klappt direkt unter den Notizen auf -->
+                    {% if can_edit_folder %}
+                    <section class="card" id="new-note-panel" style="display: none; margin-top: 16px;">
+                        <div class="preview-header">
+                            <h3>📝 Neue Notiz anlegen</h3>
+                            <button type="button" class="btn-secondary" id="close-new-note-panel">✕</button>
+                        </div>
 
-            <form method="POST" action="/dashboard" enctype="multipart/form-data">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <form method="POST" action="/dashboard" enctype="multipart/form-data">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-                <label>Titel</label>
-                <input type="text" name="title" id="new-note-title" required>
+                            <label>Titel</label>
+                            <input type="text" name="title" id="new-note-title" required>
 
-                <label>Ordner (optional)</label>
-                <select name="folder_id">
-                    <option value="">Kein Ordner</option>
-                    {% for folder in folders %}
-                        <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
-                            {{ folder[1] }}
-                        </option>
-                    {% endfor %}
-                    {% for sf in shared_folders %}
-                        {% if sf[4] == 'edit' %}
-                            <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
-                                👥 {{ sf[1] }} (von {{ sf[5] }})
-                            </option>
-                        {% endif %}
-                    {% endfor %}
-                </select>
+                            <label>Ordner (optional)</label>
+                            <select name="folder_id">
+                                <option value="">Kein Ordner</option>
+                                {% for folder in folders %}
+                                    <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
+                                        {{ folder[1] }}
+                                    </option>
+                                {% endfor %}
+                                {% for sf in shared_folders %}
+                                    {% if sf[4] == 'edit' %}
+                                        <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
+                                            👥 {{ sf[1] }} (von {{ sf[5] }})
+                                        </option>
+                                    {% endif %}
+                                {% endfor %}
+                            </select>
 
-                <label>Inhalt</label>
-                <textarea name="content" rows="4" required></textarea>
+                            <label>Inhalt</label>
+                            <textarea name="content" rows="4" required></textarea>
 
-                <label style="margin-bottom: 6px;">Datei an Notiz anhängen (optional, max. 25 MB)</label>
-                <label class="file-dropzone" id="note-attach-dropzone" style="margin-bottom: 14px;">
-                    <input type="file" name="attachment" id="note-attach-input">
-                    <span class="file-pick-btn" style="padding: 6px 12px; font-size: 0.82rem;">📎 Datei wählen</span>
-                    <span class="file-chosen-name" id="note-attach-name" style="font-size: 0.82rem;">Keine Datei gewählt</span>
-                </label>
+                            <label style="margin-bottom: 6px;">Datei an Notiz anhängen (optional, max. 25 MB)</label>
+                            <label class="file-dropzone" id="note-attach-dropzone" style="margin-bottom: 14px;">
+                                <input type="file" name="attachment" id="note-attach-input">
+                                <span class="file-pick-btn" style="padding: 6px 12px; font-size: 0.82rem;">📎 Datei wählen</span>
+                                <span class="file-chosen-name" id="note-attach-name" style="font-size: 0.82rem;">Keine Datei gewählt</span>
+                            </label>
 
-                <button class="btn-save" type="submit">Speichern</button>
-            </form>
-        </div>
-    </div>
-    {% endif %}
+                            <button class="btn-save" type="submit">Speichern</button>
+                        </form>
+                    </section>
+                    {% endif %}
+                </section>
+
+                <!-- Rechter Bereich: Vorschau-Pane für Notizen & NAS-Dateien -->
+                <aside class="explorer-pane">
+                    <section class="card" id="file-preview-panel" style="display: none; margin-bottom: 16px;">
+                        <div class="preview-header">
+                            <h3 id="right-file-preview-title">📄 Dateivorschau</h3>
+                            <div class="preview-header-actions">
+                                <a class="btn-secondary" id="right-file-preview-dl" href="#">⬇️ Download</a>
+                                <button type="button" class="btn-secondary" id="close-right-file-preview">✕</button>
+                            </div>
+                        </div>
+                        <div id="right-file-preview-body"></div>
+                    </section>
+
                     <section class="card" id="preview-editor-panel" style="display: none;">
                         <div class="preview-header">
                             <h3>👁️ Dokumentenvorschau</h3>
@@ -1195,6 +1227,11 @@
 
                         <div class="mini-editor" id="mini-editor" contenteditable="{{ 'true' if can_edit_folder else 'false' }}"></div>
 
+                        <div id="preview-attachments-wrap" style="display: none; margin-bottom: 12px; padding-top: 10px; border-top: 1px dashed var(--border-color);">
+                            <label style="margin-bottom: 6px;">📎 Anhänge dieser Notiz</label>
+                            <div id="preview-attachments-list" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                        </div>
+
                         {% if can_edit_folder %}
                         <div class="preview-footer">
                             <span class="preview-status" id="preview-status"></span>
@@ -1202,7 +1239,6 @@
                         </div>
                         {% endif %}
                     </section>
-
                 </aside>
             </div>
         </div>
@@ -1234,7 +1270,7 @@
         if (searchInput) {
             searchInput.addEventListener("input", () => {
                 const q = searchInput.value.trim().toLowerCase();
-                document.querySelectorAll("#notes-container .note, #files-container .file-item").forEach((el) => {
+                document.querySelectorAll("#notes-container .note").forEach((el) => {
                     const hay = el.dataset.searchText || "";
                     el.style.display = (!q || hay.includes(q)) ? "" : "none";
                 });
@@ -1258,8 +1294,119 @@
             const isLight = html.classList.toggle("light-mode");
             localStorage.setItem("theme", isLight ? "light" : "dark");
             syncThemeIcon();
+            applyCustomColorTheme(hueSlider?.value ?? 199, satSlider?.value ?? 85, lightSlider.value ?? 58);
         });
+const hueSlider = document.getElementById("hue-slider");
+        const satSlider = document.getElementById("sat-slider");
+        const lightSlider = document.getElementById("light-slider");
+        const hueLabel = document.getElementById("hue-value-label");
+        const satLabel = document.getElementById("sat-value-label");
+        const lightLabel = document.getElementById("light-value-label");
+        const resetAccentBtn = document.getElementById("reset-accent-btn");
+        const presetPastelBtn = document.getElementById("preset-pastel-btn");
+        const presetVividBtn = document.getElementById("preset-vivid-btn");
 
+        let dynamicStyleEl = document.getElementById("dynamic-accent-style");
+        if (!dynamicStyleEl) {
+            dynamicStyleEl = document.createElement("style");
+            dynamicStyleEl.id = "dynamic-accent-style";
+            document.head.appendChild(dynamicStyleEl);
+        }
+
+        function applyCustomColorTheme(hue, sat, light) {
+            const h = Math.max(0, Math.min(360, Number(hue) ?? 199));
+            const s = Math.max(0, Math.min(100, Number(sat) ?? 85));
+            const l = Math.max(25, Math.min(88, Number(light) ?? 58));
+            const isLight = html.classList.contains("light-mode");
+
+            if (hueSlider) hueSlider.value = String(h);
+            if (satSlider) satSlider.value = String(s);
+            if (lightSlider) lightSlider.value = String(l);
+            if (hueLabel) hueLabel.textContent = `${h}°`;
+            if (satLabel) satLabel.textContent = `${s}%`;
+            if (lightLabel) lightLabel.textContent = `${l}%`;
+
+            // Bei hellen/pastelligen Akzenten dunkle Schrift auf Buttons verwenden, sonst weiße
+            const isPastelOrBright = l >= 62;
+            const accentTextColor = isPastelOrBright ? "#0f172a" : "#ffffff";
+            const hoverLight = isPastelOrBright ? Math.max(20, l - 7) : Math.min(92, l + 8);
+            const subtleSat = Math.round(s * (isPastelOrBright ? 0.38 : 0.25));
+
+            if (isLight) {
+                const bgLight = isPastelOrBright ? 93 : 90;
+                dynamicStyleEl.textContent = `
+                    :root, html.light-mode {
+                        --bg-body: hsl(${h}, ${subtleSat}%, ${bgLight}%);
+                        --bg-surface: hsla(${h}, ${subtleSat}%, 99%, 0.88);
+                        --bg-hover: hsla(${h}, ${subtleSat}%, 87%, 0.92);
+                        --bg-selected: hsla(${h}, ${s}%, ${l}%, 0.22);
+                        --accent: hsl(${h}, ${s}%, ${l}%);
+                        --accent-hover: hsl(${h}, ${s}%, ${hoverLight}%);
+                        --accent-text: ${accentTextColor};
+                    }
+                `;
+            } else {
+                const bodyLight = isPastelOrBright ? 12 : 9;
+                const cardLight = isPastelOrBright ? 20 : 17;
+                dynamicStyleEl.textContent = `
+                    :root {
+                        --bg-body: hsl(${h}, ${subtleSat}%, ${bodyLight}%);
+                        --bg-surface: hsla(${h}, ${subtleSat}%, ${cardLight}%, 0.88);
+                        --bg-surface-solid: hsl(${h}, ${subtleSat}%, ${cardLight - 1}%);
+                        --bg-hover: hsla(${h}, ${subtleSat}%, 28%, 0.85);
+                        --bg-selected: hsla(${h}, ${s}%, ${l}%, 0.20);
+                        --accent: hsl(${h}, ${s}%, ${l}%);
+                        --accent-hover: hsl(${h}, ${s}%, ${hoverLight}%);
+                        --accent-text: ${accentTextColor};
+                    }
+                `;
+            }
+
+            localStorage.setItem("svHue", String(h));
+            localStorage.setItem("svSat", String(s));
+            localStorage.setItem("svLight", String(l));
+        }
+
+        const savedHue = localStorage.getItem("svHue") ?? "199";
+        const savedSat = localStorage.getItem("svSat") ?? "85";
+        const savedLight = localStorage.getItem("svLight") ?? "58";
+        applyCustomColorTheme(savedHue, savedSat, savedLight);
+
+        if (hueSlider) {
+            hueSlider.addEventListener("input", () =>
+                applyCustomColorTheme(hueSlider.value, satSlider?.value ?? 85, lightSlider?.value ?? 58)
+            );
+        }
+        if (satSlider) {
+            satSlider.addEventListener("input", () =>
+                applyCustomColorTheme(hueSlider?.value ?? 199, satSlider.value, lightSlider?.value ?? 58)
+            );
+        }
+        if (lightSlider) {
+            lightSlider.addEventListener("input", () =>
+                applyCustomColorTheme(hueSlider?.value ?? 199, satSlider?.value ?? 85, lightSlider.value)
+            );
+        }
+        document.querySelectorAll("#accent-swatches [data-hue]").forEach((btn) => {
+            btn.addEventListener("click", () =>
+                applyCustomColorTheme(btn.dataset.hue, satSlider?.value ?? 85, lightSlider?.value ?? 58)
+            );
+        });
+        if (presetPastelBtn) {
+            presetPastelBtn.addEventListener("click", () =>
+                applyCustomColorTheme(hueSlider?.value ?? 340, 62, 78)
+            );
+        }
+        if (presetVividBtn) {
+            presetVividBtn.addEventListener("click", () =>
+                applyCustomColorTheme(hueSlider?.value ?? 199, 88, 56)
+            );
+        }
+        if (resetAccentBtn) {
+            resetAccentBtn.addEventListener("click", () =>
+                applyCustomColorTheme(199, 85, 58)
+            );
+        }
         // Sidebar ein-/ausklappen
         document.getElementById("toggle-btn").addEventListener("click", () => {
             const isOpen = html.classList.toggle("sidebar-open");
@@ -1287,7 +1434,7 @@
             shareModal.addEventListener("click", (e) => { if (e.target === shareModal) shareModal.classList.remove("open"); });
         }
 
-// Kontextmenü für Ordner
+        // Kontextmenü für Ordner
         const contextMenu = document.getElementById("context-menu");
         let selectedFolderId = null;
         let selectedFolderName = "";
@@ -1311,6 +1458,7 @@
                 openUploadForFolder(selectedFolderId, selectedFolderName);
             });
         }
+
         async function saveFolderStyle(payload) {
             if (!selectedFolderId) return;
             await fetch(`/folder-style/${selectedFolderId}`, {
@@ -1331,32 +1479,28 @@
         });
         document.addEventListener("click", (e) => { if (!contextMenu.contains(e.target)) contextMenu.style.display = "none"; });
 
-        // Vorschau-Editor rechts & "+ Neue Notiz"-Fokus
+        // Inline-Panel "Neue Notiz anlegen" unterhalb der Notizen ein-/ausklappen
         const newNotePanel = document.getElementById("new-note-panel");
-        const previewPanel = document.getElementById("preview-editor-panel");
-        const previewTitle = document.getElementById("preview-title");
-        const miniEditor = document.getElementById("mini-editor");
-        const fullscreenBtn = document.getElementById("fullscreen-btn");
-        const previewSaveBtn = document.getElementById("preview-save-btn");
-        const previewStatus = document.getElementById("preview-status");
-const newNoteModal = document.getElementById("new-note-modal");
-        const openNewNoteBtn = document.getElementById("cmd-new-note");
-        const closeNewNoteBtn = document.getElementById("close-new-note-modal");
+        const cmdNewNote = document.getElementById("cmd-new-note");
+        const closeNewNotePanel = document.getElementById("close-new-note-panel");
         const noteAttachInput = document.getElementById("note-attach-input");
         const noteAttachDropzone = document.getElementById("note-attach-dropzone");
         const noteAttachName = document.getElementById("note-attach-name");
 
-        if (openNewNoteBtn && newNoteModal) {
-            openNewNoteBtn.addEventListener("click", () => {
-                newNoteModal.classList.add("open");
-                const t = document.getElementById("new-note-title");
-                if (t) setTimeout(() => t.focus(), 100);
+        if (cmdNewNote && newNotePanel) {
+            cmdNewNote.addEventListener("click", () => {
+                const isHidden = newNotePanel.style.display === "none" || !newNotePanel.style.display;
+                newNotePanel.style.display = isHidden ? "block" : "none";
+                if (isHidden) {
+                    newNotePanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                    const t = document.getElementById("new-note-title");
+                    if (t) setTimeout(() => t.focus(), 120);
+                }
             });
         }
-        if (closeNewNoteBtn && newNoteModal) {
-            closeNewNoteBtn.addEventListener("click", () => newNoteModal.classList.remove("open"));
-            newNoteModal.addEventListener("click", (e) => {
-                if (e.target === newNoteModal) newNoteModal.classList.remove("open");
+        if (closeNewNotePanel && newNotePanel) {
+            closeNewNotePanel.addEventListener("click", () => {
+                newNotePanel.style.display = "none";
             });
         }
         if (noteAttachInput && noteAttachName && noteAttachDropzone) {
@@ -1370,6 +1514,20 @@ const newNoteModal = document.getElementById("new-note-modal");
                 }
             });
         }
+
+        // Rechte Vorschau-Ansicht inkl. Anhängen beim Klick auf eine Notiz öffnen
+        const previewPanel = document.getElementById("preview-editor-panel");
+        const previewTitle = document.getElementById("preview-title");
+        const miniEditor = document.getElementById("mini-editor");
+        const fullscreenBtn = document.getElementById("fullscreen-btn");
+        const previewSaveBtn = document.getElementById("preview-save-btn");
+        const previewStatus = document.getElementById("preview-status");
+        const previewAttachmentsWrap = document.getElementById("preview-attachments-wrap");
+        const previewAttachmentsList = document.getElementById("preview-attachments-list");
+
+        let currentNoteId = null;
+        let currentNoteCard = null;
+
         function formatMini(cmd) {
             document.execCommand(cmd, false, null);
             miniEditor.focus();
@@ -1377,12 +1535,17 @@ const newNoteModal = document.getElementById("new-note-modal");
 
         document.querySelectorAll(".note").forEach(card => {
             card.addEventListener("click", (e) => {
-                if (window.innerWidth <= 768) return;
                 if (e.target.closest("a") || e.target.closest("button") || e.target.closest("form")) return;
                 e.preventDefault();
                 currentNoteId = card.dataset.noteId;
                 currentNoteCard = card;
 
+        const filePanel = document.getElementById("file-preview-panel");
+                const fileBody = document.getElementById("right-file-preview-body");
+                if (filePanel) {
+                    filePanel.style.display = "none";
+                    if (fileBody) fileBody.innerHTML = "";
+                }
                 document.querySelectorAll(".note").forEach(n => n.classList.remove("selected"));
                 card.classList.add("selected");
 
@@ -1391,16 +1554,37 @@ const newNoteModal = document.getElementById("new-note-modal");
                 fullscreenBtn.href = `/note/${currentNoteId}`;
                 if (previewStatus) previewStatus.textContent = "";
 
-                newNotePanel.style.display = "none";
+                const cardAttachments = card.querySelector(".note-attachments");
+                if (previewAttachmentsWrap && previewAttachmentsList) {
+                    previewAttachmentsList.innerHTML = "";
+                    if (cardAttachments && cardAttachments.children.length > 0) {
+                        Array.from(cardAttachments.children).forEach(chip => {
+                            previewAttachmentsList.appendChild(chip.cloneNode(true));
+                        });
+                        previewAttachmentsWrap.style.display = "block";
+                    } else {
+                        previewAttachmentsWrap.style.display = "none";
+                    }
+                }
+
                 previewPanel.style.display = "block";
+                if (typeof syncWorkspacePreviewGrid === "function") {
+                    syncWorkspacePreviewGrid();
+                } else {
+                    workspace.classList.add("has-preview");
+                }
             });
         });
 
         document.getElementById("close-preview-btn").addEventListener("click", () => {
             previewPanel.style.display = "none";
-            newNotePanel.style.display = "block";
             document.querySelectorAll(".note").forEach(n => n.classList.remove("selected"));
             currentNoteId = null;
+            if (typeof syncWorkspacePreviewGrid === "function") {
+                syncWorkspacePreviewGrid();
+            } else {
+                workspace.classList.remove("has-preview");
+            }
         });
 
         if (previewSaveBtn) {
@@ -1430,7 +1614,7 @@ const newNoteModal = document.getElementById("new-note-modal");
             return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
         }
 
-        // Live-Dateivorschau für NAS-Upload
+        // Live-Dateivorschau für Ordner-Upload
         const nasFileInput = document.getElementById("nas-file-input");
         const fileDropzone = document.getElementById("file-dropzone");
         const fileChosenName = document.getElementById("file-chosen-name");
@@ -1618,23 +1802,32 @@ const newNoteModal = document.getElementById("new-note-modal");
             });
         }
 
+// FRITZ!Box NAS Sammlung-Kachel unten links
         const fritzModal = document.getElementById("fritz-modal");
         const openFritzBtn = document.getElementById("open-fritz-modal");
         const closeFritzBtn = document.getElementById("close-fritz-modal");
         if (openFritzBtn && fritzModal) {
-            const openFritz = () => fritzModal.classList.add("open");
-            openFritzBtn.addEventListener("click", openFritz);
+            const toggleFritz = () => fritzModal.classList.toggle("open");
+            openFritzBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                toggleFritz();
+            });
             openFritzBtn.addEventListener("keydown", (e) => {
                 if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    openFritz();
+                    e.stopPropagation();
+                    toggleFritz();
                 }
             });
-            closeFritzBtn.addEventListener("click", () => fritzModal.classList.remove("open"));
+            if (closeFritzBtn) {
+                closeFritzBtn.addEventListener("click", () => fritzModal.classList.remove("open"));
+            }
             fritzModal.addEventListener("click", (e) => {
                 if (e.target === fritzModal) fritzModal.classList.remove("open");
             });
         }
+
+        // Ordner-Upload-Modal
         const folderUploadModal = document.getElementById("folder-upload-modal");
         const openFolderUploadBtn = document.getElementById("open-folder-upload-modal");
         const closeFolderUploadBtn = document.getElementById("close-folder-upload-modal");
@@ -1668,6 +1861,96 @@ const newNoteModal = document.getElementById("new-note-modal");
                 if (e.target === folderUploadModal) folderUploadModal.classList.remove("open");
             });
         }
-    </script>
+
+        // Suche innerhalb der FRITZ!Box NAS Sammlung
+        const fritzSearch = document.getElementById("fritz-modal-search");
+        if (fritzSearch) {
+            fritzSearch.addEventListener("input", () => {
+                const q = fritzSearch.value.trim().toLowerCase();
+                document.querySelectorAll("#fritz-modal .file-item").forEach((item) => {
+                    const hay = item.dataset.searchText || "";
+                    item.style.display = (!q || hay.includes(q)) ? "" : "none";
+                });
+            });
+        }
+        const fritzFileInput = document.getElementById("fritz-file-input");
+        const fritzUploadForm = document.getElementById("fritz-upload-form");
+        const fritzChosenName = document.getElementById("fritz-chosen-name");
+        const fritzDropzone = document.getElementById("fritz-dropzone");
+
+        if (fritzFileInput && fritzUploadForm) {
+            fritzFileInput.addEventListener("change", () => {
+                if (fritzFileInput.files && fritzFileInput.files.length > 0) {
+                    if (fritzChosenName) fritzChosenName.textContent = "⏳ Lade hoch: " + fritzFileInput.files[0].name;
+                    if (fritzDropzone) fritzDropzone.classList.add("has-file");
+                    fritzUploadForm.submit();
+                }
+            });
+        }
+const rightFilePanel = document.getElementById("file-preview-panel");
+        const rightFileTitle = document.getElementById("right-file-preview-title");
+        const rightFileDl = document.getElementById("right-file-preview-dl");
+        const rightFileBody = document.getElementById("right-file-preview-body");
+        const closeRightFileBtn = document.getElementById("close-right-file-preview");
+
+        function syncWorkspacePreviewGrid() {
+            const hasNotePreview = previewPanel && previewPanel.style.display === "block";
+            const hasFilePreview = rightFilePanel && rightFilePanel.style.display === "block";
+            workspace.classList.toggle("has-preview", Boolean(hasNotePreview || hasFilePreview));
+        }
+
+        if (closeRightFileBtn && rightFilePanel) {
+            closeRightFileBtn.addEventListener("click", () => {
+                rightFilePanel.style.display = "none";
+                rightFileBody.innerHTML = "";
+                syncWorkspacePreviewGrid();
+            });
+        }
+
+        document.querySelectorAll("#fritz-modal .file-item").forEach((item) => {
+            item.addEventListener("click", async (e) => {
+                if (e.target.closest("a") || e.target.closest("button") || e.target.closest("form")) return;
+
+                const fileId = item.dataset.fileId;
+                const fileName = item.dataset.fileName || "Datei";
+                if (!fileId || !rightFilePanel) return;
+
+                if (previewPanel) {
+                    previewPanel.style.display = "none";
+                    document.querySelectorAll(".note").forEach(n => n.classList.remove("selected"));
+                    currentNoteId = null;
+                }
+
+                rightFileTitle.textContent = "📄 " + fileName;
+                rightFileDl.href = `/download-file/${fileId}`;
+                rightFileBody.innerHTML = "<p style='margin:0; font-size:0.88rem; color:var(--text-muted);'>Lade Vorschau...</p>";
+                rightFilePanel.style.display = "block";
+                syncWorkspacePreviewGrid();
+
+                if (fritzModal) fritzModal.classList.remove("open");
+
+                const previewUrl = `/preview-file/${fileId}`;
+                if (/\.(png|jpe?g|gif|webp|svg)$/i.test(fileName)) {
+                    rightFileBody.innerHTML = `<img src="${previewUrl}" alt="${fileName}" class="file-preview-img" style="max-height: 68vh;">`;
+                } else if (/\.pdf$/i.test(fileName)) {
+                    rightFileBody.innerHTML = `<iframe src="${previewUrl}" class="file-preview-pdf" style="height: 70vh;"></iframe>`;
+                } else if (/\.(txt|md|py|json|csv|log|js|html|css|xml|yml|yaml|ini)$/i.test(fileName)) {
+                    try {
+                        const res = await fetch(previewUrl);
+                        const txt = await res.text();
+                        const pre = document.createElement("pre");
+                        pre.className = "file-preview-text";
+                        pre.style.maxHeight = "68vh";
+                        pre.textContent = txt.length > 12000 ? txt.slice(0, 12000) + "\n…" : txt;
+                        rightFileBody.innerHTML = "";
+                        rightFileBody.appendChild(pre);
+                    } catch {
+                        rightFileBody.innerHTML = "<p style='margin:0; font-size:0.88rem; color:var(--danger);'>Vorschau konnte nicht geladen werden.</p>";
+                    }
+                } else {
+                    rightFileBody.innerHTML = `<p style="margin:0; font-size:0.88rem; color:var(--text-secondary);">Für diesen Dateityp ist keine Direktvorschau verfügbar. Nutze oben rechts <strong>Download</strong>.</p>`;
+                }
+            });
+        });    </script>
 </body>
 </html>
