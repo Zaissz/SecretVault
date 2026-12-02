@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SecretVault - Dashboard</title>
+    <title>SecretVault - Explorer</title>
     <script>
         if (localStorage.getItem("sidebarOpen") === "true") {
             document.documentElement.classList.add("sidebar-open");
@@ -15,284 +15,423 @@
     <style>
         :root {
             --bg-body: #0f172a;
-            --bg-surface: #1e293b;
-            --bg-hover: #334155;
-            --border-color: #334155;
-            --border-strong: #475569;
-            --text-primary: #f8fafc;
+            --bg-surface: rgba(30, 41, 59, 0.88);
+            --bg-surface-solid: #1e293b;
+            --bg-hover: rgba(51, 65, 85, 0.85);
+            --bg-selected: rgba(56, 189, 248, 0.16);
+            --border-color: rgba(148, 163, 184, 0.2);
+            --border-strong: rgba(148, 163, 184, 0.38);
+            --text-primary: #f1f5f9;
             --text-secondary: #cbd5e1;
             --text-muted: #94a3b8;
             --accent: #38bdf8;
             --accent-hover: #0ea5e9;
             --accent-text: #0f172a;
             --danger: #f87171;
-            --danger-border: #7f1d1d;
+            --danger-border: rgba(248, 113, 113, 0.45);
             --success: #4ade80;
-            --shadow-heavy: rgba(0, 0, 0, 0.6);
+            --shadow-heavy: rgba(0, 0, 0, 0.55);
         }
 
         html.light-mode {
-            --bg-body: #f1f5f9;
-            --bg-surface: #ffffff;
-            --bg-hover: #e2e8f0;
-            --border-color: #cbd5e1;
-            --border-strong: #94a3b8;
+            --bg-body: #e2e8f0;
+            --bg-surface: rgba(255, 255, 255, 0.88);
+            --bg-surface-solid: #ffffff;
+            --bg-hover: rgba(226, 232, 240, 0.92);
+            --bg-selected: rgba(2, 132, 199, 0.14);
+            --border-color: rgba(15, 23, 42, 0.14);
+            --border-strong: rgba(15, 23, 42, 0.28);
             --text-primary: #0f172a;
             --text-secondary: #334155;
-            --text-muted: #64748b;
+            --text-muted: #475569;
             --accent: #0284c7;
             --accent-hover: #0369a1;
             --accent-text: #ffffff;
             --danger: #dc2626;
-            --danger-border: #fca5a5;
+            --danger-border: rgba(220, 38, 38, 0.35);
             --success: #16a34a;
-            --shadow-heavy: rgba(15, 23, 42, 0.15);
+            --shadow-heavy: rgba(15, 23, 42, 0.16);
         }
 
         * { box-sizing: border-box; }
-        body { font-family: 'Segoe UI', sans-serif; background: var(--bg-body); color: var(--text-primary); margin: 0; display: flex; min-height: 100vh; overflow-x: hidden; transition: background-color 0.3s ease, color 0.3s ease; }
-
-        /* Animierter Dark/Light-Switch */
-        .theme-switch {
-            position: relative;
-            width: 58px;
-            height: 30px;
+        body {
+            font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
             background: var(--bg-body);
-            border: 1px solid var(--border-color);
-            border-radius: 999px;
-            cursor: pointer;
-            padding: 0;
-            display: inline-flex;
-            align-items: center;
-            transition: background-color 0.3s ease, border-color 0.3s ease;
-            flex-shrink: 0;
-        }
-        .theme-switch:hover { border-color: var(--accent); }
-        .theme-thumb {
-            position: absolute;
-            left: 3px;
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: var(--accent);
+            color: var(--text-primary);
+            margin: 0;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 0.78rem;
-            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.3s ease;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-        }
-        html.light-mode .theme-thumb {
-            transform: translateX(28px) rotate(360deg);
-            background: #f59e0b;
+            min-height: 100vh;
+            overflow-x: hidden;
+            transition: background-color 0.25s ease, color 0.25s ease;
         }
 
-        /* Sidebar */
-        .sidebar { width: 265px; background: var(--bg-surface); border-right: 1px solid var(--border-color); padding: 24px 18px; flex-shrink: 0; z-index: 100; margin-left: -265px; transition: background-color 0.3s ease, border-color 0.3s ease; }
+        /* Linker Explorer-Navigationsbereich */
+        .sidebar {
+            width: 265px;
+            background: var(--bg-surface);
+            backdrop-filter: blur(14px);
+            border-right: 1px solid var(--border-color);
+            padding: 18px 14px;
+            flex-shrink: 0;
+            z-index: 100;
+            margin-left: -265px;
+        }
         html.sidebar-open .sidebar { margin-left: 0; }
-        html.sidebar-animate .sidebar { transition: margin-left 0.25s ease, transform 0.25s ease, background-color 0.3s ease, border-color 0.3s ease; }
+        html.sidebar-animate .sidebar { transition: margin-left 0.22s ease, transform 0.22s ease, background-color 0.25s ease; }
 
-        .sidebar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-        .sidebar h3 { margin: 0; color: var(--accent); font-size: 1.1rem; }
-        .sidebar-section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin: 16px 0 8px; }
-        .close-btn { display: none; background: none; border: none; color: var(--text-muted); font-size: 1.4rem; cursor: pointer; }
+        .sidebar-header { display: flex; justify-content: space-between; align-items: center; padding: 0 6px 12px; }
+        .sidebar h3 { margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); letter-spacing: 0.02em; }
+        .sidebar-section-title { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin: 14px 8px 6px; font-weight: 600; }
+        .close-btn { display: none; background: none; border: none; color: var(--text-muted); font-size: 1.3rem; cursor: pointer; }
 
         .folder-list { list-style: none; padding: 0; margin: 0; }
-        .folder-list li { margin-bottom: 6px; }
-        .folder-list a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; color: var(--text-secondary); text-decoration: none; font-size: 0.95rem; transition: background 0.15s, color 0.15s; }
+        .folder-list li { margin-bottom: 2px; }
+        .folder-list a {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 10px; border-radius: 6px;
+            color: var(--text-secondary); text-decoration: none; font-size: 0.9rem;
+            transition: background-color 0.14s ease, color 0.14s ease;
+        }
         .folder-list a:hover { background: var(--bg-hover); color: var(--text-primary); }
-        .folder-list a.active { background: var(--bg-hover); color: var(--text-primary); font-weight: bold; }
+        .folder-list a.active { background: var(--bg-selected); color: var(--text-primary); font-weight: 600; }
         .perm-badge { margin-left: auto; font-size: 0.75rem; color: var(--text-muted); }
 
-        .folder-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; }
-        .folder-svg { width: 24px; height: 24px; display: block; }
-        .folder-badge { position: absolute; font-size: 0.68rem; top: 56%; left: 50%; transform: translate(-50%, -50%); line-height: 1; pointer-events: none; text-shadow: 0 0 3px rgba(0, 0, 0, 0.85); }
+        .folder-icon-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0; }
+        .folder-svg { width: 22px; height: 22px; display: block; }
+        .folder-badge { position: absolute; font-size: 0.65rem; top: 56%; left: 50%; transform: translate(-50%, -50%); line-height: 1; pointer-events: none; text-shadow: 0 0 3px rgba(0, 0, 0, 0.85); }
 
-        .add-folder-toggle { width: 100%; padding: 9px 12px; margin: 10px 0 6px; background: var(--bg-hover); color: var(--text-primary); border: 1px dashed var(--border-strong); border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.9rem; text-align: left; transition: background-color 0.2s, border-color 0.2s; }
-        .add-folder-toggle:hover { border-color: var(--accent); }
+        .add-folder-toggle {
+            width: 100%; padding: 8px 10px; margin: 10px 0 6px;
+            background: transparent; color: var(--text-secondary);
+            border: 1px dashed var(--border-strong); border-radius: 6px;
+            cursor: pointer; font-weight: 600; font-size: 0.85rem; text-align: left;
+        }
+        .add-folder-toggle:hover { border-color: var(--accent); color: var(--accent); background: var(--bg-hover); }
 
-        .slide-form { max-height: 0; overflow: hidden; transition: max-height 0.25s ease, margin 0.25s ease; }
-        .slide-form.open { max-height: 110px; margin-bottom: 12px; }
-        .slide-form input { width: 100%; padding: 9px; border-radius: 6px; border: 1px solid var(--accent); background: var(--bg-body); color: var(--text-primary); margin-bottom: 6px; }
-        .slide-form button { width: 100%; padding: 7px; background: var(--accent); color: var(--accent-text); border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.85rem; }
+        .slide-form { max-height: 0; overflow: hidden; transition: max-height 0.22s ease, margin 0.22s ease; }
+        .slide-form.open { max-height: 110px; margin-bottom: 10px; }
+        .slide-form input { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--accent); background: var(--bg-surface-solid); color: var(--text-primary); margin-bottom: 6px; font-size: 0.85rem; }
+        .slide-form button { width: 100%; padding: 7px; background: var(--accent); color: var(--accent-text); border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
 
         .divider { border: none; border-top: 1px solid var(--border-color); margin: 12px 0; }
 
         /* Kontextmenü */
-        .context-menu { display: none; position: fixed; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; box-shadow: 0 8px 24px var(--shadow-heavy); z-index: 1000; width: 185px; }
-        .context-menu-title { font-size: 0.78rem; color: var(--text-muted); margin-bottom: 8px; }
+        .context-menu { display: none; position: fixed; background: var(--bg-surface-solid); border: 1px solid var(--border-strong); border-radius: 10px; padding: 12px; box-shadow: 0 10px 28px var(--shadow-heavy); z-index: 1000; width: 188px; }
+        .context-menu-title { font-size: 0.76rem; color: var(--text-muted); margin-bottom: 8px; }
         .color-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
-        .color-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.15s; }
-        .color-swatch:hover { transform: scale(1.18); border-color: var(--text-primary); }
+        .color-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform 0.14s; }
+        .color-swatch:hover { transform: scale(1.16); border-color: var(--text-primary); }
         .emoji-palette { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
         .emoji-btn { background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; padding: 5px; font-size: 1rem; cursor: pointer; text-align: center; color: var(--text-secondary); }
         .emoji-btn:hover { background: var(--bg-hover); }
 
-        /* Hauptbereich */
-        .main { flex: 1; padding: 24px 36px; width: 100%; }
-        .container { max-width: 1400px; margin: 0 auto; }
+        /* Hauptbereich im Explorer-Stil */
+        .main { flex: 1; padding: 16px 24px 32px; width: 100%; min-width: 0; }
+        .container { max-width: 1440px; margin: 0 auto; }
 
-        .topbar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 20px; gap: 16px; flex-wrap: wrap; }
-        .topbar-left { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-        .topbar-right { display: flex; align-items: center; gap: 14px; }
+        /* Adress- & Suchleiste */
+        .explorer-top-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 12px; margin-bottom: 10px; flex-wrap: wrap;
+        }
+        .explorer-nav-group { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; }
 
-        .toggle-btn, .share-btn { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; font-weight: bold; transition: background-color 0.2s, border-color 0.2s, color 0.2s; }
-        .toggle-btn:hover, .share-btn:hover { border-color: var(--accent); color: var(--accent); }
+        .win-btn {
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            color: var(--text-primary); border: 1px solid var(--border-color);
+            padding: 7px 12px; border-radius: 6px; cursor: pointer;
+            font-size: 0.85rem; font-weight: 600; text-decoration: none;
+            display: inline-flex; align-items: center; gap: 6px;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+        .win-btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+        .win-btn.active { background: var(--bg-selected); border-color: var(--accent); color: var(--accent); }
+        .win-btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+        .win-btn.primary:hover { background: var(--accent-hover); }
 
-        .breadcrumb { font-size: 1rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .breadcrumb a { color: var(--accent); text-decoration: none; font-weight: 500; }
-        .breadcrumb-current { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); font-weight: bold; }
-        .readonly-tag { background: var(--bg-hover); color: var(--text-secondary); font-size: 0.78rem; padding: 4px 10px; border-radius: 12px; }
+        .address-bar {
+            flex: 1; min-height: 36px;
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 6px;
+            padding: 4px 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            font-size: 0.9rem;
+        }
+        .address-bar a { color: var(--accent); text-decoration: none; font-weight: 500; }
+        .address-bar a:hover { text-decoration: underline; }
+        .address-current { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text-primary); }
+        .readonly-tag { background: var(--bg-hover); color: var(--text-secondary); font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; }
 
-        /* Mitglieder- & Berechtigungsleiste */
-        .members-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--bg-surface); border: 1px solid var(--border-color); padding: 10px 14px; border-radius: 8px; margin-bottom: 24px; font-size: 0.84rem; transition: background-color 0.3s ease, border-color 0.3s ease; }
-        .members-bar-label { color: var(--text-muted); font-weight: 600; margin-right: 4px; }
-        .member-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--bg-body); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 16px; color: var(--text-primary); }
+        .explorer-search {
+            width: 230px; max-width: 100%; height: 36px; margin: 0;
+            padding: 6px 12px; border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            color: var(--text-primary); font-size: 0.86rem;
+        }
+        .explorer-search:focus { outline: none; border-color: var(--accent); }
+
+        /* Windows-11-Kommandoleiste */
+        .command-bar {
+            display: flex; align-items: center; justify-content: space-between;
+            gap: 10px; padding: 8px 12px; margin-bottom: 14px;
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 8px;
+            flex-wrap: wrap;
+        }
+        .command-left, .command-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+        .view-switch {
+            display: inline-flex; background: var(--bg-body);
+            border: 1px solid var(--border-color); border-radius: 6px; padding: 2px;
+        }
+        .view-switch button {
+            background: transparent; border: none; color: var(--text-secondary);
+            padding: 5px 10px; border-radius: 4px; cursor: pointer;
+            font-size: 0.82rem; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .view-switch button.active { background: var(--bg-surface-solid); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+
+        /* Mitgliederleiste */
+        .members-bar {
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); padding: 8px 12px;
+            border-radius: 8px; margin-bottom: 16px; font-size: 0.82rem;
+        }
+        .members-bar-label { color: var(--text-muted); font-weight: 600; }
+        .member-chip { display: inline-flex; align-items: center; gap: 5px; background: var(--bg-body); border: 1px solid var(--border-color); padding: 3px 9px; border-radius: 999px; color: var(--text-primary); }
         .member-chip.owner { border-color: var(--accent); color: var(--accent); }
         .member-chip.edit { border-color: var(--success); }
-        .member-chip.read { border-color: var(--border-color); color: var(--text-secondary); }
-        .member-role { color: var(--text-muted); font-size: 0.78rem; }
+        .member-role { color: var(--text-muted); font-size: 0.75rem; }
 
-        .username { color: var(--text-secondary); font-size: 0.95rem; }
-        .logout { color: var(--danger); text-decoration: none; font-weight: bold; border: 1px solid var(--danger); padding: 6px 14px; border-radius: 6px; font-size: 0.9rem; transition: background-color 0.2s, color 0.2s; }
-        .logout:hover { background: var(--danger); color: #ffffff; }
+        /* Haupt-Explorer-Raster: Liste/Kacheln links/mitte + Vorschau-/Aktionsbereich rechts */
+        .explorer-workspace { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+        .explorer-pane { min-width: 0; }
 
-        .content-grid { display: grid; grid-template-columns: 1.2fr 1.1fr; gap: 32px; align-items: start; }
-
-        .note { background: var(--bg-surface); border: 1px solid var(--border-color); padding: 18px; margin-bottom: 14px; border-radius: 8px; transition: border-color 0.15s, background-color 0.3s ease; cursor: pointer; }
-        .note:hover { border-color: var(--border-strong); }
-        .note.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-        .note strong { font-size: 1.1rem; color: var(--text-primary); }
-        .note-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
-        .note-preview { color: var(--text-secondary); margin: 10px 0 12px; max-height: 90px; overflow: hidden; }
-        .note a.open-note-link { color: var(--accent); font-size: 0.85rem; text-decoration: none; font-weight: 500; }
-
-        /* Angehängte Dateien innerhalb einer Notiz-Karte */
-        .note-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; padding-top: 10px; border-top: 1px dashed var(--border-color); }
-        .attachment-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            background: var(--bg-body);
-            border: 1px solid var(--border-color);
-            color: var(--text-primary);
-            padding: 5px 10px;
-            border-radius: 6px;
-            font-size: 0.8rem;
-            text-decoration: none;
-            transition: border-color 0.2s, color 0.2s;
+        .pane-heading {
+            display: flex; align-items: center; justify-content: space-between;
+            margin: 0 0 10px; font-size: 0.95rem; font-weight: 600; color: var(--text-primary);
         }
-        .attachment-chip:hover { border-color: var(--accent); color: var(--accent); }
-        .attachment-size { color: var(--text-muted); font-size: 0.75rem; }
 
-        /* Inline-Löschbestätigung */
-        .note-actions { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-        .delete-wrapper { display: flex; flex-direction: column; align-items: flex-end; }
-        .btn-delete-small { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 0.8rem; }
-        .btn-delete-small:hover { background: var(--danger); color: #ffffff; border-color: var(--danger); }
-        .confirm-box { display: none; margin-top: 8px; background: var(--bg-body); border: 1px solid var(--danger-border); border-radius: 6px; padding: 8px 10px; text-align: right; }
-        .confirm-box.open { display: block; }
-        .confirm-box span { display: block; font-size: 0.8rem; color: var(--danger); margin-bottom: 6px; font-weight: 500; }
-        .confirm-actions { display: flex; gap: 6px; justify-content: flex-end; }
-        .btn-confirm-yes { background: #ef4444; color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 0.78rem; font-weight: bold; cursor: pointer; }
-        .btn-confirm-yes:hover { background: #dc2626; }
-        .btn-confirm-no { background: var(--bg-surface); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; font-size: 0.78rem; cursor: pointer; }
-        .btn-confirm-no:hover { border-color: var(--border-strong); color: var(--text-primary); }
+        /* DETAILANSICHT (Tabellen-/Zeilenstil wie Explorer -> Details) */
+        .detail-header {
+            display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(110px, 1.3fr) minmax(90px, 1fr) 86px;
+            gap: 10px; padding: 7px 14px; font-size: 0.76rem; font-weight: 600;
+            color: var(--text-muted); border-bottom: 1px solid var(--border-strong);
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border-radius: 8px 8px 0 0;
+        }
+        .detail-list {
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-top: none;
+            border-radius: 0 0 8px 8px; overflow: hidden; margin-bottom: 20px;
+        }
+        .explorer-workspace.view-tiles .detail-header { display: none; }
+        .explorer-workspace.view-tiles .detail-list {
+            background: transparent; backdrop-filter: none; border: none; border-radius: 0;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
+        }
 
-        .card { background: var(--bg-surface); padding: 24px; border-radius: 10px; border: 1px solid var(--border-color); transition: background-color 0.3s ease, border-color 0.3s ease; }
-        label { display: block; font-size: 0.9rem; color: var(--text-secondary); margin-bottom: 4px; }
-        input, textarea, select { width: 100%; padding: 10px; margin-bottom: 14px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-body); color: var(--text-primary); font-family: inherit; transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease; }
-        .btn-save { width: 100%; padding: 12px; background: var(--accent); color: var(--accent-text); font-weight: bold; border: none; border-radius: 6px; cursor: pointer; font-size: 1rem; transition: background-color 0.2s; }
-        .btn-save:hover { background: var(--accent-hover); }
+        /* Einzelnes Element (Notiz) */
+        .note {
+            display: grid; grid-template-columns: minmax(180px, 2.2fr) minmax(110px, 1.3fr) minmax(90px, 1fr) 86px;
+            align-items: center; gap: 10px; padding: 10px 14px;
+            border-bottom: 1px solid var(--border-color); cursor: pointer;
+            transition: background-color 0.14s ease, border-color 0.14s ease;
+        }
+        .note:last-child { border-bottom: none; }
+        .note:hover { background: var(--bg-hover); }
+        .note.selected { background: var(--bg-selected); outline: 1px solid var(--accent); }
 
-        /* Desktop-Vorschau-Editor */
-        .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-        .preview-header h3 { margin: 0; color: var(--accent); font-size: 1.05rem; }
-        .preview-header-actions { display: flex; gap: 8px; }
-        .btn-secondary { background: var(--bg-body); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; text-decoration: none; font-weight: 500; }
-        .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
-        .mini-toolbar { display: flex; gap: 6px; margin-bottom: 10px; padding: 6px; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; flex-wrap: wrap; }
-        .mini-toolbar button { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 0.85rem; }
-        .mini-editor { min-height: 260px; max-height: 460px; overflow-y: auto; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; padding: 14px; color: var(--text-primary); font-size: 0.98rem; line-height: 1.6; outline: none; margin-bottom: 14px; }
-        .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-        .preview-status { color: var(--success); font-size: 0.9rem; font-weight: bold; }
+        .note-name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .item-icon { font-size: 1.15rem; flex-shrink: 0; }
+        .note strong.note-title { font-size: 0.92rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .note-meta { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .note-type-col { font-size: 0.78rem; color: var(--text-secondary); white-space: nowrap; }
+        .note-preview { display: none; } /* Im Detailmodus ausgeblendet, in Vorschau oder Kacheln sichtbar */
+        .note-attachments { display: none; }
+        .note-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+        .open-note-link { display: none; }
 
-        /* Teilen-Modal */
-        .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; justify-content: center; align-items: center; padding: 16px; }
-        .modal-backdrop.open { display: flex; }
-        .modal { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; width: 100%; max-width: 440px; }
-        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-        .modal-header h3 { margin: 0; color: var(--accent); }
-        .share-list { list-style: none; padding: 0; margin: 16px 0 0; font-size: 0.9rem; color: var(--text-secondary); }
-        .share-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-color); gap: 8px; }
-        .share-item-right { display: flex; align-items: center; gap: 8px; }
-        .btn-revoke { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 4px; padding: 2px 7px; font-size: 0.78rem; cursor: pointer; }
-        .btn-revoke:hover { background: var(--danger); color: #ffffff; }
-
-        /* Dateiliste & Upload-Karte */
-        .files-section { margin-top: 32px; }
-        .file-item { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; transition: background-color 0.3s ease, border-color 0.2s; }
-        .file-item:hover { border-color: var(--border-strong); }
-        .file-info { flex: 1; min-width: 0; }
-        .file-name { font-weight: 600; color: var(--text-primary); word-break: break-word; font-size: 0.96rem; }
-        .file-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 4px; }
-        .file-actions { display: flex; align-items: flex-start; gap: 8px; flex-shrink: 0; }
-        .btn-download { background: var(--bg-body); color: var(--accent); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 5px; text-decoration: none; font-size: 0.8rem; font-weight: 600; }
-        .btn-download:hover { border-color: var(--accent); }
-
-        .upload-card { margin-top: 32px; }
-        .upload-hint { font-size: 0.82rem; color: var(--text-muted); margin: 10px 0 16px; line-height: 1.45; }
-
-        .file-dropzone {
-            position: relative;
+        /* Untere FRITZ!Box-NAS-Kachel in der Sidebar */
+        .sidebar { display: flex; flex-direction: column; }
+        .fritz-dock-card {
+            margin-top: auto;
+            padding: 12px;
+            border-radius: 10px;
+            background: var(--bg-body);
+            border: 1px solid var(--border-strong);
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.14s ease;
+        }
+        .fritz-dock-card:hover {
+            border-color: var(--accent);
+            background: var(--bg-hover);
+            transform: translateY(-1px);
+        }
+        .fritz-dock-top {
             display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 10px 12px;
-            background: var(--bg-body);
-            border: 1.5px dashed var(--border-strong);
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .fritz-dock-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .fritz-dock-count {
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: var(--accent);
+            background: var(--bg-selected);
+            padding: 2px 7px;
+            border-radius: 999px;
+        }
+        .fritz-dock-sub {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            line-height: 1.35;
+        }
+        .fritz-modal-card {
+            max-width: 660px;
+            max-height: 88vh;
+            overflow-y: auto;
+        }
+        .fritz-modal-list {
+            margin-top: 14px;
+            max-height: 260px;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
             border-radius: 8px;
-            cursor: pointer;
-            transition: border-color 0.2s ease, background-color 0.2s ease;
+            background: var(--bg-body);
+        }
+
+        /* KACHELANSICHT für Notizen */
+        .explorer-workspace.view-tiles .note {
+            display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+            padding: 14px; background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 8px;
+        }
+        .explorer-workspace.view-tiles .note:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+        .explorer-workspace.view-tiles .note.selected { background: var(--bg-selected); border-color: var(--accent); }
+        .explorer-workspace.view-tiles .note-name-cell { align-items: flex-start; }
+        .explorer-workspace.view-tiles .item-icon { font-size: 1.5rem; }
+        .explorer-workspace.view-tiles .note strong.note-title { white-space: normal; font-size: 0.96rem; }
+        .explorer-workspace.view-tiles .note-meta { white-space: normal; font-size: 0.74rem; }
+        .explorer-workspace.view-tiles .note-type-col { display: none; }
+        .explorer-workspace.view-tiles .note-preview {
+            display: block; font-size: 0.82rem; color: var(--text-secondary);
+            max-height: 62px; overflow: hidden; margin: 2px 0; line-height: 1.4;
+        }
+        .explorer-workspace.view-tiles .note-attachments {
+            display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0; padding-top: 6px;
+            border-top: 1px dashed var(--border-color);
+        }
+        .explorer-workspace.view-tiles .note-actions {
+            justify-content: space-between; align-items: center; margin-top: auto; padding-top: 6px;
+        }
+        .explorer-workspace.view-tiles .open-note-link {
+            display: inline-block; color: var(--accent); font-size: 0.78rem; text-decoration: none; font-weight: 600;
+        }
+
+        .attachment-chip {
+            display: inline-flex; align-items: center; gap: 4px;
+            background: var(--bg-body); border: 1px solid var(--border-color);
+            color: var(--text-primary); padding: 3px 8px; border-radius: 5px;
+            font-size: 0.75rem; text-decoration: none;
+        }
+        .attachment-chip:hover { border-color: var(--accent); color: var(--accent); }
+        .attachment-size { color: var(--text-muted); font-size: 0.72rem; }
+
+        /* DATEILISTE (Detail & Kacheln) */
+        .files-section { margin-top: 22px; }
+        .files-container {
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden;
+        }
+        .explorer-workspace.view-tiles .files-container {
+            background: transparent; backdrop-filter: none; border: none; border-radius: 0;
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px;
+        }
+        .file-item {
+            display: flex; justify-content: space-between; align-items: center;
+            gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border-color);
+        }
+        .file-item:last-child { border-bottom: none; }
+        .file-item:hover { background: var(--bg-hover); }
+        .explorer-workspace.view-tiles .file-item {
+            flex-direction: column; align-items: stretch; padding: 14px;
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 8px;
+        }
+        .file-info { flex: 1; min-width: 0; }
+        .file-name { font-weight: 600; color: var(--text-primary); word-break: break-word; font-size: 0.9rem; }
+        .file-meta { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; }
+        .file-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .explorer-workspace.view-tiles .file-actions { justify-content: flex-end; margin-top: 6px; }
+
+        .btn-download { background: var(--bg-body); color: var(--accent); border: 1px solid var(--border-color); padding: 4px 9px; border-radius: 5px; text-decoration: none; font-size: 0.78rem; font-weight: 600; }
+        .btn-download:hover { border-color: var(--accent); }
+
+        .delete-wrapper { display: flex; flex-direction: column; align-items: flex-end; position: relative; }
+        .btn-delete-small { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); padding: 4px 8px; border-radius: 5px; cursor: pointer; font-size: 0.78rem; }
+        .btn-delete-small:hover { background: var(--danger); color: #ffffff; border-color: var(--danger); }
+        .confirm-box { display: none; position: absolute; top: 100%; right: 0; margin-top: 6px; background: var(--bg-surface-solid); border: 1px solid var(--danger-border); border-radius: 6px; padding: 8px 10px; text-align: right; z-index: 300; min-width: 132px; box-shadow: 0 8px 20px var(--shadow-heavy); }
+        .confirm-box.open { display: block; }
+        .confirm-box span { display: block; font-size: 0.78rem; color: var(--danger); margin-bottom: 6px; font-weight: 500; }
+        .confirm-actions { display: flex; gap: 6px; justify-content: flex-end; }
+        .btn-confirm-yes { background: #ef4444; color: #fff; border: none; border-radius: 4px; padding: 4px 10px; font-size: 0.76rem; font-weight: bold; cursor: pointer; }
+        .btn-confirm-no { background: var(--bg-body); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; font-size: 0.76rem; cursor: pointer; }
+
+        /* Rechter Bereich: Vorschau & Aktionen (Notiz anlegen / Upload) */
+        .card {
+            background: var(--bg-surface); backdrop-filter: blur(12px);
+            padding: 20px; border-radius: 10px; border: 1px solid var(--border-color);
+        }
+        label { display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 4px; }
+        input, textarea, select {
+            width: 100%; padding: 9px 10px; margin-bottom: 12px; border-radius: 6px;
+            border: 1px solid var(--border-color); background: var(--bg-surface-solid);
+            color: var(--text-primary); font-family: inherit; font-size: 0.9rem;
+        }
+        .btn-save { width: 100%; padding: 10px 14px; background: var(--accent); color: var(--accent-text); font-weight: 600; border: none; border-radius: 6px; cursor: pointer; font-size: 0.92rem; }
+        .btn-save:hover { background: var(--accent-hover); }
+
+        .preview-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+        .preview-header h3 { margin: 0; color: var(--accent); font-size: 1rem; }
+        .preview-header-actions { display: flex; gap: 8px; }
+        .btn-secondary { background: var(--bg-surface-solid); color: var(--text-secondary); border: 1px solid var(--border-color); padding: 6px 11px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; text-decoration: none; font-weight: 600; }
+        .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+        .mini-toolbar { display: flex; gap: 6px; margin-bottom: 8px; padding: 6px; background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 6px; }
+        .mini-toolbar button { background: var(--bg-body); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 10px; cursor: pointer; font-size: 0.84rem; }
+        .mini-editor { min-height: 230px; max-height: 420px; overflow-y: auto; background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 6px; padding: 12px; color: var(--text-primary); font-size: 0.95rem; line-height: 1.6; outline: none; margin-bottom: 12px; }
+        .preview-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+        .preview-status { color: var(--success); font-size: 0.88rem; font-weight: 600; }
+
+        .upload-card { margin-top: 20px; }
+        .upload-hint { font-size: 0.8rem; color: var(--text-muted); margin: 8px 0 14px; }
+
+        .file-dropzone {
+            position: relative; display: flex; align-items: center; gap: 10px;
+            padding: 9px 12px; background: var(--bg-surface-solid);
+            border: 1.5px dashed var(--border-strong); border-radius: 8px; cursor: pointer;
         }
         .file-dropzone:hover, .file-dropzone.has-file { border-color: var(--accent); }
-        .file-dropzone input[type="file"] {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            opacity: 0;
-            margin: 0;
-            padding: 0;
-            pointer-events: none;
-        }
-        .file-pick-btn {
-            background: var(--accent);
-            color: var(--accent-text);
-            border: none;
-            padding: 8px 14px;
-            border-radius: 6px;
-            font-size: 0.88rem;
-            font-weight: bold;
-            white-space: nowrap;
-            flex-shrink: 0;
-            transition: background-color 0.2s ease;
-        }
-        .file-dropzone:hover .file-pick-btn { background: var(--accent-hover); }
-        .file-chosen-name {
-            font-size: 0.88rem;
-            color: var(--text-muted);
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .file-dropzone.has-file .file-chosen-name {
-            color: var(--text-primary);
-            font-weight: 500;
-        }
+        .file-dropzone input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+        .file-pick-btn { background: var(--accent); color: var(--accent-text); padding: 6px 12px; border-radius: 6px; font-size: 0.84rem; font-weight: 600; white-space: nowrap; }
+        .file-chosen-name { font-size: 0.84rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .file-dropzone.has-file .file-chosen-name { color: var(--text-primary); font-weight: 500; }
+
+        /* Profil-Popover */
         .profile-menu-wrap { position: relative; }
         .profile-trigger {
-            width: 40px; height: 40px; border-radius: 50%; padding: 0;
-            border: 2px solid var(--border-strong); background: var(--bg-surface);
+            width: 36px; height: 36px; border-radius: 50%; padding: 0;
+            border: 2px solid var(--border-strong); background: var(--bg-surface-solid);
             color: var(--text-primary); font-weight: 700; cursor: pointer;
             overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
         }
@@ -300,14 +439,15 @@
         .profile-trigger img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
         .profile-popover {
-            display: none; position: fixed; top: 68px; right: 36px; width: 350px;
-            max-width: calc(100vw - 24px); max-height: calc(100vh - 88px); overflow-y: auto;
-            background: var(--bg-surface); border: 1px solid var(--border-strong);
+            display: none; position: fixed; top: 58px; right: 24px; width: 350px;
+            max-width: calc(100vw - 24px); max-height: calc(100vh - 78px); overflow-y: auto;
+            background: var(--bg-surface-solid); border: 1px solid var(--border-strong);
             border-radius: 12px; padding: 18px; box-shadow: 0 14px 34px var(--shadow-heavy); z-index: 1500;
         }
         .profile-popover.open { display: block; }
 
         .avatar-hero-wrap {
+            display: block; flex-shrink: 0;
             position: relative; width: 92px; height: 92px; margin: 0 auto 14px;
             border-radius: 50%; overflow: hidden; border: 2px solid var(--accent); cursor: pointer;
         }
@@ -338,30 +478,58 @@
         }
         .menu-logout:hover { background: var(--danger); color: #fff; }
 
-        /* Dateivorschau vor dem Upload */
-        .file-preview-box {
-            display: none;
-            margin-top: 12px;
-            padding: 12px;
-            background: var(--bg-body);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-        }
+        /* Teilen-Modal */
+        .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 2000; justify-content: center; align-items: center; padding: 16px; }
+        .modal-backdrop.open { display: flex; }
+        .modal { background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 12px; padding: 24px; width: 100%; max-width: 440px; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+        .modal-header h3 { margin: 0; color: var(--accent); }
+        .share-list { list-style: none; padding: 0; margin: 16px 0 0; font-size: 0.9rem; color: var(--text-secondary); }
+        .share-list li { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-color); gap: 8px; }
+        .share-item-right { display: flex; align-items: center; gap: 8px; }
+        .btn-revoke { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 4px; padding: 2px 7px; font-size: 0.78rem; cursor: pointer; }
+        .btn-revoke:hover { background: var(--danger); color: #ffffff; }
+
+        /* Dateivorschau */
+        .file-preview-box { display: none; margin-top: 12px; padding: 12px; background: var(--bg-surface-solid); border: 1px solid var(--border-color); border-radius: 8px; }
         .file-preview-box.open { display: block; }
         .file-preview-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
         .file-preview-meta { font-size: 0.82rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .file-preview-meta span { color: var(--text-muted); }
-        .btn-clear-file { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 5px; padding: 2px 8px; font-size: 0.78rem; cursor: pointer; flex-shrink: 0; }
-        .btn-clear-file:hover { background: var(--danger); color: #ffffff; }
-        .file-preview-img { display: block; max-width: 100%; max-height: 190px; margin: 10px auto 0; border-radius: 6px; object-fit: contain; border: 1px solid var(--border-color); }
-        .file-preview-pdf { width: 100%; height: 200px; margin-top: 10px; border: 1px solid var(--border-color); border-radius: 6px; background: #ffffff; }
-        .file-preview-text { margin: 10px 0 0; padding: 10px; max-height: 140px; overflow: auto; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 6px; font-family: Consolas, monospace; font-size: 0.8rem; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+        .btn-clear-file { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 5px; padding: 2px 8px; font-size: 0.78rem; cursor: pointer; }
+        .file-preview-img { display: block; max-width: 100%; max-height: 180px; margin: 10px auto 0; border-radius: 6px; object-fit: contain; }
+        .file-preview-pdf { width: 100%; height: 190px; margin-top: 10px; border: 1px solid var(--border-color); border-radius: 6px; background: #fff; }
+        .file-preview-text { margin: 10px 0 0; padding: 10px; max-height: 140px; overflow: auto; background: var(--bg-body); border: 1px solid var(--border-color); border-radius: 6px; font-family: Consolas, monospace; font-size: 0.8rem; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
         .file-size-warning { margin-top: 8px; font-size: 0.8rem; color: var(--danger); font-weight: 600; }
 
+        /* Lesbarkeit über benutzerdefinierten Hintergründen */
+        .empty-hint { color: var(--text-primary); opacity: 0.88; font-weight: 500; padding: 12px 14px; margin: 0; }
+        body.has-custom-bg .pane-heading,
+        body.has-custom-bg .empty-hint {
+            color: #f1f5f9;
+            text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+        }
+        body.has-custom-bg .empty-hint {
+            display: inline-block;
+            background: rgba(15, 23, 42, 0.68);
+            border-radius: 6px;
+            margin: 8px;
+        }
+        html.light-mode body.has-custom-bg .pane-heading,
+        html.light-mode body.has-custom-bg .empty-hint {
+            color: #0f172a;
+            text-shadow: 0 1px 4px rgba(255, 255, 255, 0.92);
+        }
+        html.light-mode body.has-custom-bg .empty-hint {
+            background: rgba(248, 250, 252, 0.82);
+        }
+
+        @media (max-width: 980px) {
+            .explorer-workspace { grid-template-columns: 1fr; }
+        }
         @media (max-width: 768px) {
-            .main { padding: 16px; }
-            .content-grid { grid-template-columns: 1fr; gap: 20px; }
-            .username { display: none; }
+            .main { padding: 14px; }
+            .detail-header, .note { grid-template-columns: 1.6fr 1fr 70px; }
+            .note-type-col, .detail-header span:nth-child(3) { display: none; }
             .sidebar { position: fixed; top: 0; left: 0; height: 100vh; width: 80%; max-width: 280px; margin-left: 0; transform: translateX(-100%); box-shadow: 4px 0 20px var(--shadow-heavy); }
             html.sidebar-open .sidebar { transform: translateX(0); }
             .close-btn { display: block; }
@@ -371,7 +539,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{% if bg_image %}has-custom-bg{% endif %}">
 {% if bg_image %}
 <div id="custom-bg-layer"
      style="position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;">
@@ -382,29 +550,30 @@
     <div style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.35);"></div>
 </div>
 {% endif %}
-    <!-- Ausklappbare Sidebar -->
+
+    <!-- Linke Explorer-Seitenleiste -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-header">
-            <h3>Ordner</h3>
+            <h3>🗂️ Ordner</h3>
             <button class="close-btn" id="close-btn">✕</button>
         </div>
 
         <ul class="folder-list">
             <li>
-                <a href="/dashboard" class="{% if not active_folder %}active{% endif %}">Alle Notizen</a>
+                <a href="/dashboard" class="{% if not active_folder %}active{% endif %}">📄 Alle Notizen</a>
             </li>
         </ul>
 
         <button class="add-folder-toggle" id="add-folder-btn">+ Ordner erstellen</button>
         <form class="slide-form" id="slide-form" method="POST" action="/create-folder">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="text" id="new-folder-input" name="name" placeholder="Ordnername eingeben..." required>
             <button type="submit">Anlegen</button>
         </form>
 
         <hr class="divider">
 
-        <div class="sidebar-section-title">Meine Ordner</div>
+        <div class="sidebar-section-title">Dieser PC / Meine Ordner</div>
         <ul class="folder-list">
             {% for folder in folders %}
                 {% set f_color = folder[2] or '#38bdf8' %}
@@ -449,9 +618,19 @@
                 {% endfor %}
             </ul>
         {% endif %}
+
+        <div class="fritz-dock-card" id="open-fritz-modal" role="button" tabindex="0"
+             title="FRITZ!Box-NAS Dateien ansehen und hochladen">
+            <div class="fritz-dock-top">
+                <span class="fritz-dock-title">💾 FRITZ!Box NAS</span>
+                <span class="fritz-dock-count">{{ files|length }}</span>
+            </div>
+            <div class="fritz-dock-sub">Dateien einsehen &amp; hochladen</div>
+        </div>
+
     </aside>
 
-    <!-- Rechtsklick-Menü -->
+    <!-- Rechtsklick-Kontextmenü für Ordner -->
     <div class="context-menu" id="context-menu">
         <div class="context-menu-title">Ordnerfarbe</div>
         <div class="color-palette">
@@ -475,6 +654,8 @@
             <button type="button" class="emoji-btn" data-icon="💻">💻</button>
             <button type="button" class="emoji-btn" data-icon="" title="Symbol entfernen">✕</button>
         </div>
+        <button type="button" class="win-btn" id="ctx-upload-folder-btn" style="width: 100%; justify-content: center; margin-top: 8px;">📤 Datei hochladen</button>
+        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 10px 0;">
         <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 10px 0;">
         <form id="delete-folder-form" method="POST" action="/delete-folder/0" style="margin: 0;"
               onsubmit="return confirm('Ordner wirklich löschen? Enthaltene Notizen bleiben unter Alle Notizen erhalten.');">
@@ -500,7 +681,7 @@
 
             {% if is_folder_owner %}
                 <form method="POST" action="/share-folder/{{ active_folder }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <label>Benutzername des Freundes</label>
                     <input type="text" name="username" placeholder="z. B. gast" required>
 
@@ -532,7 +713,7 @@
                             </span>
                             {% if is_folder_owner %}
                                 <form method="POST" action="/unshare-folder/{{ active_folder }}/{{ s[0] }}" style="margin: 0;">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <button type="submit" class="btn-revoke" title="Zugriff entfernen">✕</button>
                                 </form>
                             {% endif %}
@@ -544,17 +725,172 @@
     </div>
     {% endif %}
 
+    <!-- FRITZ!Box-NAS Modal (Dateien ansehen & hochladen) -->
+    <div class="modal-backdrop" id="fritz-modal">
+        <div class="modal fritz-modal-card">
+            <div class="modal-header">
+                <h3>💾 FRITZ!Box-Stick – Dateien</h3>
+                <button type="button" class="btn-secondary" id="close-fritz-modal">✕</button>
+            </div>
+
+            {% if can_edit_folder %}
+                <form method="POST" action="/upload-file" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    {% if active_folder %}
+                        <input type="hidden" name="folder_id" value="{{ active_folder }}">
+                    {% endif %}
+
+                    <label>Notiz zuweisen (optional)</label>
+                    <select name="note_id">
+                        <option value="">Keine Notiz (nur im Ordner ablegen)</option>
+                        {% for note in notes %}
+                            <option value="{{ note[0] }}">📝 {{ note[1] }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label style="margin-bottom: 8px;">Datei auswählen (max. 25 MB)</label>
+                    <label class="file-dropzone" id="file-dropzone">
+                        <input type="file" name="file" id="nas-file-input" required>
+                        <span class="file-pick-btn">📁 Datei auswählen</span>
+                        <span class="file-chosen-name" id="file-chosen-name">Keine Datei ausgewählt</span>
+                    </label>
+
+                    <div class="file-preview-box" id="file-preview-box">
+                        <div class="file-preview-header">
+                            <div class="file-preview-meta" id="file-preview-meta"></div>
+                            <button type="button" class="btn-clear-file" id="clear-file-btn" title="Auswahl entfernen">✕</button>
+                        </div>
+                        <div id="file-preview-content"></div>
+                    </div>
+
+                    <div style="margin-top: 14px;">
+                        <button class="btn-save" type="submit">📤 Hochladen</button>
+                    </div>
+                </form>
+            {% else %}
+                <p style="color: var(--text-muted); margin: 0 0 12px;">Nur Einsicht – Uploads sind in diesem geteilten Ordner deaktiviert.</p>
+            {% endif %}
+
+            <div class="fritz-modal-list" id="files-container">
+                {% if files %}
+                    {% for file in files %}
+                        <div class="file-item" data-search-text="{{ (file[1] ~ ' ' ~ file[3]) | lower }}">
+                            <div class="file-info">
+                                <div class="file-name">📄 {{ file[1] }}</div>
+                                <div class="file-meta">
+                                    {{ file[2] }} • von <strong>{{ file[3] }}</strong> am {{ file[4] }}
+                                </div>
+                            </div>
+                            <div class="file-actions">
+                                <a class="btn-download" href="/download-file/{{ file[0] }}">⬇️</a>
+                                {% if can_edit_folder %}
+                                    <div class="delete-wrapper">
+                                        <button type="button" class="btn-delete-small"
+                                                onclick="this.nextElementSibling.classList.toggle('open')">
+                                            🗑️
+                                        </button>
+                                        <div class="confirm-box">
+                                            <span>Wirklich löschen?</span>
+                                            <div class="confirm-actions">
+                                                <form method="POST" action="/delete-file/{{ file[0] }}" style="margin: 0;">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                                    {% if active_folder %}
+                                                        <input type="hidden" name="folder_id" value="{{ active_folder }}">
+                                                    {% endif %}
+                                                    <button type="submit" class="btn-confirm-yes">Ja</button>
+                                                </form>
+                                                <button type="button" class="btn-confirm-no"
+                                                        onclick="this.closest('.confirm-box').classList.remove('open')">
+                                                    Nein
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="empty-hint" style="font-size: 0.88rem;">Keine unzugewiesenen Dateien in diesem Bereich.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Ordner-spezifisches Upload-Modal -->
+    {% if can_edit_folder %}
+    <div class="modal-backdrop" id="folder-upload-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="folder-upload-title">
+                    📤 Datei hochladen{% if active_folder_name %} in „{{ active_folder_name }}“{% endif %}
+                </h3>
+                <button type="button" class="btn-secondary" id="close-folder-upload-modal">✕</button>
+            </div>
+
+            <form method="POST" action="/upload-file" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <label>Zielordner</label>
+                <select name="folder_id" id="upload-target-folder">
+                    <option value="">Kein Ordner (Allgemein)</option>
+                    {% for folder in folders %}
+                        <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
+                            {{ folder[1] }}
+                        </option>
+                    {% endfor %}
+                    {% for sf in shared_folders %}
+                        {% if sf[4] == 'edit' %}
+                            <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
+                                👥 {{ sf[1] }} (von {{ sf[5] }})
+                            </option>
+                        {% endif %}
+                    {% endfor %}
+                </select>
+
+                <label>Notiz zuweisen (optional)</label>
+                <select name="note_id">
+                    <option value="">Keine Notiz (nur im Ordner ablegen)</option>
+                    {% for note in notes %}
+                        <option value="{{ note[0] }}">📝 {{ note[1] }}</option>
+                    {% endfor %}
+                </select>
+
+                <label style="margin-bottom: 8px;">Datei auswählen (max. 25 MB)</label>
+                <label class="file-dropzone" id="file-dropzone">
+                    <input type="file" name="file" id="nas-file-input" required>
+                    <span class="file-pick-btn">📁 Datei auswählen</span>
+                    <span class="file-chosen-name" id="file-chosen-name">Keine Datei ausgewählt</span>
+                </label>
+
+                <div class="file-preview-box" id="file-preview-box">
+                    <div class="file-preview-header">
+                        <div class="file-preview-meta" id="file-preview-meta"></div>
+                        <button type="button" class="btn-clear-file" id="clear-file-btn" title="Auswahl entfernen">✕</button>
+                    </div>
+                    <div id="file-preview-content"></div>
+                </div>
+
+                <div style="margin-top: 14px;">
+                    <button class="btn-save" type="submit">📤 In Ordner hochladen</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Hauptbereich -->
     <main class="main">
         <div class="container">
-            <div class="topbar">
-                <div class="topbar-left">
-                    <button class="toggle-btn" id="toggle-btn">☰ Ordner</button>
-                    <div class="breadcrumb">
-                        <a href="/dashboard">Alle Notizen</a>
+            <!-- Obere Adresszeile + Suche + Profil-Popover -->
+            <div class="explorer-top-bar">
+                <div class="explorer-nav-group">
+                    <button type="button" class="win-btn" id="toggle-btn" title="Ordnerbereich ein-/ausblenden">☰</button>
+                    <div class="address-bar">
+                        <a href="/dashboard">🏠 SecretVault</a>
                         {% if active_folder_name %}
-                            <span>/</span>
-                            <span class="breadcrumb-current">
+                            <span>›</span>
+                            <span class="address-current">
                                 <span class="folder-icon-wrap">
                                     <svg class="folder-svg" viewBox="0 0 24 24" fill="{{ active_folder_color }}">
                                         <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
@@ -563,108 +899,135 @@
                                 </span>
                                 {{ active_folder_name }}
                             </span>
-                            {% if is_folder_owner %}
-                                <button type="button" class="share-btn" id="open-share-modal">👥 Teilen & Rechte</button>
+                            <span class="readonly-tag">
+                                {% if is_folder_owner %}👑 Eigentümer{% elif can_edit_folder %}✏️ Voller Zugriff{% else %}👁️ Nur Einsicht{% endif %}
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <input type="search" id="explorer-search" class="explorer-search" placeholder="🔍 In Ansicht filtern...">
+
+                    <div class="profile-menu-wrap">
+                        <button type="button" class="profile-trigger" id="profile-trigger"
+                                aria-expanded="false" title="Konto & Einstellungen">
+                            {% if avatar %}
+                                <img src="/avatar/{{ avatar }}" alt="Profilbild">
                             {% else %}
-                                <span class="readonly-tag">
-                                    {% if can_edit_folder %}✏️ Voller Zugriff{% else %}👁️ Nur Einsicht{% endif %}
-                                </span>
-                                <button type="button" class="share-btn" id="open-share-modal">
-                                    👥 Mitglieder ({{ folder_shares_list|length + 1 }})
-                                </button>
+                                <span>{{ (username or 'U')[:1] | upper }}</span>
                             {% endif %}
-                        {% endif %}
-                    </div>
-                </div>
-               <div class="topbar-right profile-menu-wrap">
-                    <button type="button" class="profile-trigger" id="profile-trigger"
-                            aria-expanded="false" title="Konto & Einstellungen">
-                        {% if avatar %}
-                            <img src="/avatar/{{ avatar }}" alt="Profilbild">
-                        {% else %}
-                            <span>{{ (username or 'U')[:1] | upper }}</span>
-                        {% endif %}
-                    </button>
-
-                    <div class="profile-popover" id="profile-popover">
-                        <!-- Großes Profilbild mit Hover zum Ändern -->
-                        <form method="POST" action="/update-avatar" enctype="multipart/form-data" id="avatar-auto-form">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <label class="avatar-hero-wrap" for="avatar-file-input" title="Profilbild ändern">
-                                {% if avatar %}
-                                    <img src="/avatar/{{ avatar }}" alt="Großes Profilbild">
-                                {% else %}
-                                    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;background:var(--bg-body);">
-                                        {{ (username or 'U')[:1] | upper }}
-                                    </div>
-                                {% endif %}
-                                <span class="avatar-hover-overlay">📷 Profilbild ändern</span>
-                            </label>
-                            <input type="file" name="avatar_file" id="avatar-file-input"
-                                   accept=".png,.jpg,.jpeg,.webp,.gif" style="display:none;">
-                        </form>
-
-                        <!-- Button: Profil (Benutzername, Vor-/Nachname, E-Mail, Passwort zurücksetzen) -->
-                        <button type="button" class="menu-action-btn" data-toggle-section="menu-profile-section">
-                            👤 Profil
                         </button>
-                        <div class="menu-section" id="menu-profile-section">
-                            <form method="POST" action="/update-profile">
+
+                        <div class="profile-popover" id="profile-popover">
+                            <form method="POST" action="/update-avatar" enctype="multipart/form-data" id="avatar-auto-form">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <label>Benutzername</label>
-                                <input type="text" value="{{ username }}" readonly style="opacity:0.75;">
-
-                                <label>Vorname</label>
-                                <input type="text" name="first_name" value="{{ first_name or '' }}" placeholder="Vorname">
-
-                                <label>Nachname</label>
-                                <input type="text" name="last_name" value="{{ last_name or '' }}" placeholder="Nachname">
-
-                                <label>E-Mail-Adresse</label>
-                                <input type="email" name="email" value="{{ email or '' }}" placeholder="name@beispiel.de">
-
-                                <button class="btn-save" type="submit" style="padding:9px;font-size:0.9rem;">Profil speichern</button>
-                            </form>
-                            <div style="margin-top:10px;text-align:center;">
-                                <a href="/forgot-password" class="btn-secondary" style="display:block;">🔑 Passwort zurücksetzen</a>
-                            </div>
-                        </div>
-
-                        <!-- Button: Dark / Light Mode -->
-                        <button type="button" class="menu-action-btn" id="theme-toggle">
-                            <span id="theme-menu-label">🌙 Dark / Light Mode wechseln</span>
-                        </button>
-
-                        <!-- Button: Hintergrund & Blur (0-100) -->
-                        <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
-                            🖼️ Hintergrund & Blur
-                        </button>
-                        <div class="menu-section" id="menu-bg-section">
-                            <form method="POST" action="/update-background" enctype="multipart/form-data">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <label>Hintergrundbild (PNG, JPG, WEBP, GIF)</label>
-                                <input type="file" name="bg_file" accept=".png,.jpg,.jpeg,.webp,.gif">
-
-                                <label>Blur-Effekt: <strong id="blur-value-label">{{ bg_blur or 0 }}</strong> / 100</label>
-                                <input type="range" id="bg-blur-slider" name="bg_blur" min="0" max="100" value="{{ bg_blur or 0 }}">
-
-                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                                    <button class="btn-save" type="submit" style="flex:1;padding:9px;font-size:0.9rem;">Speichern</button>
-                                    {% if bg_image %}
-                                        <button class="btn-secondary" type="submit" name="remove_bg" value="1">Bild entfernen</button>
+                                <label class="avatar-hero-wrap" for="avatar-file-input">
+                                    {% if avatar %}
+                                        <img src="/avatar/{{ avatar }}" alt="Großes Profilbild">
+                                    {% else %}
+                                        <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;background:var(--bg-body);">
+                                            {{ (username or 'U')[:1] | upper }}
+                                        </div>
                                     {% endif %}
-                                </div>
+                                    <span class="avatar-hover-overlay">📷 Profilbild ändern</span>
+                                </label>
+                                <input type="file" name="avatar_file" id="avatar-file-input"
+                                       accept=".png,.jpg,.jpeg,.webp,.gif" style="display:none;">
                             </form>
-                        </div>
 
-                        <!-- Ausloggen-Button im Menü -->
-                        <a class="menu-logout" href="/logout">Ausloggen</a>
+                            <button type="button" class="menu-action-btn" data-toggle-section="menu-profile-section">
+                                👤 Profil
+                            </button>
+                            <div class="menu-section" id="menu-profile-section">
+                                <form method="POST" action="/update-profile">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <label>Benutzername</label>
+                                    <input type="text" value="{{ username }}" readonly style="opacity:0.75;">
+
+                                    <label>Vorname</label>
+                                    <input type="text" name="first_name" value="{{ first_name or '' }}" placeholder="Vorname">
+
+                                    <label>Nachname</label>
+                                    <input type="text" name="last_name" value="{{ last_name or '' }}" placeholder="Nachname">
+
+                                    <label>E-Mail-Adresse</label>
+                                    <input type="email" name="email" value="{{ email or '' }}" placeholder="name@beispiel.de">
+
+                                    <button class="btn-save" type="submit" style="padding:9px;font-size:0.9rem;">Profil speichern</button>
+                                </form>
+                                <div style="margin-top:10px;text-align:center;">
+                                    <a href="/forgot-password" class="btn-secondary" style="display:block;">🔑 Passwort zurücksetzen</a>
+                                </div>
+                            </div>
+
+                            <button type="button" class="menu-action-btn" id="theme-toggle">
+                                <span id="theme-menu-label">🌙 Dark / Light Mode wechseln</span>
+                            </button>
+
+                            <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
+                                🖼️ Hintergrund & Blur
+                            </button>
+                            <div class="menu-section" id="menu-bg-section">
+                                <form method="POST" action="/update-background" enctype="multipart/form-data">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <label style="margin-bottom: 8px;">Hintergrundbild (PNG, JPG, WEBP, GIF)</label>
+                                    <label class="file-dropzone" id="bg-dropzone" style="margin-bottom: 12px;">
+                                        <input type="file" name="bg_file" id="bg-file-input" accept=".png,.jpg,.jpeg,.webp,.gif">
+                                        <span class="file-pick-btn" style="padding: 6px 10px; font-size: 0.82rem;">🖼️ Bild wählen</span>
+                                        <span class="file-chosen-name" id="bg-chosen-name" style="font-size: 0.82rem;">Kein Bild gewählt</span>
+                                    </label>
+
+                                    <div class="file-preview-box" id="bg-preview-box" style="margin-top: 0; margin-bottom: 12px;">
+                                        <div class="file-preview-header">
+                                            <div class="file-preview-meta" id="bg-preview-meta"></div>
+                                            <button type="button" class="btn-clear-file" id="clear-bg-btn" title="Auswahl entfernen">✕</button>
+                                        </div>
+                                        <img id="bg-preview-img" class="file-preview-img" alt="Hintergrundvorschau" style="max-height: 120px;">
+                                    </div>
+
+                                    <label>Blur-Effekt: <strong id="blur-value-label">{{ bg_blur or 0 }}</strong> / 100</label>
+                                    <input type="range" id="bg-blur-slider" name="bg_blur" min="0" max="100" value="{{ bg_blur or 0 }}">
+
+                                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                        <button class="btn-save" type="submit" style="flex:1;padding:9px;font-size:0.9rem;">Speichern</button>
+                                        {% if bg_image %}
+                                            <button class="btn-secondary" type="submit" name="remove_bg" value="1">Bild entfernen</button>
+                                        {% endif %}
+                                    </div>
+                                </form>
+                            </div>
+
+                            <a class="menu-logout" href="/logout">Ausloggen</a>
+                        </div>
                     </div>
-                </div>
                 </div>
             </div>
 
-            <!-- Direkte Berechtigungsübersicht bei geteilten Ordnern -->
+            <!-- Kommandoleiste (Ansicht Details / Kacheln, Teilen, Neue Notiz) -->
+            <div class="command-bar">
+<div class="command-left">
+    {% if can_edit_folder %}
+        <button type="button" class="win-btn primary" id="cmd-new-note">➕ Neue Notiz</button>
+        {% if active_folder %}
+            <button type="button" class="win-btn" id="open-folder-upload-modal">📤 In diesen Ordner hochladen</button>
+        {% endif %}
+    {% endif %}
+    {% if active_folder %}
+        <button type="button" class="win-btn" id="open-share-modal">
+            {% if is_folder_owner %}👥 Teilen & Rechte{% else %}👥 Mitglieder ({{ folder_shares_list|length + 1 }}){% endif %}
+        </button>
+    {% endif %}
+</div>
+                <div class="command-right">
+                    <span style="font-size: 0.78rem; color: var(--text-muted);">Ansicht:</span>
+                    <div class="view-switch" role="group" aria-label="Ansichtsmodus wählen">
+                        <button type="button" id="btn-view-details" class="active">☰ Details</button>
+                        <button type="button" id="btn-view-tiles">▦ Kacheln</button>
+                    </div>
+                </div>
+            </div>
+
             {% if active_folder_name and (folder_shares_list or not is_folder_owner) %}
                 <div class="members-bar">
                     <span class="members-bar-label">Zugriff:</span>
@@ -684,82 +1047,54 @@
                 </div>
             {% endif %}
 
-            <div class="content-grid">
-                <section>
-                    <h3 style="margin-top: 0;">
-                        {% if active_folder_name %}Notizen in „{{ active_folder_name }}“{% else %}Deine Notizen{% endif %}
-                    </h3>
+            <div class="explorer-workspace" id="explorer-workspace">
+                <!-- Linker/mittlerer Inhaltsbereich -->
+                <section class="explorer-pane">
+                    <div class="pane-heading">
+                        <span>{% if active_folder_name %}📁 {{ active_folder_name }} – Notizen{% else %}📝 Alle Notizen{% endif %}</span>
+                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 400;">{{ notes|length }} Element(e)</span>
+                    </div>
 
-                    {% if notes %}
-                        {% for note in notes %}
-                            {% set attached_files = note_files_map.get(note[0], []) %}
-                            <div class="note" data-note-id="{{ note[0] }}">
-                                <strong class="note-title">{{ note[1] }}</strong>
-                                <div class="note-meta">
-                                    {% if note[3] %}Erstellt von <strong>{{ note[3] }}</strong>{% endif %}
-                                    {% if note[4] %} • Zuletzt bearbeitet von <strong>{{ note[4] }}</strong>{% endif %}
-                                </div>
-                                <div class="note-preview">{{ note[2] | safe }}</div>
+                    <div class="detail-header">
+                        <span>Name</span>
+                        <span>Autor / Zuletzt bearbeitet</span>
+                        <span>Typ</span>
+                        <span style="text-align: right;">Aktion</span>
+                    </div>
 
-                                {% if attached_files %}
-                                    <div class="note-attachments" onclick="event.stopPropagation();">
-                                        {% for af in attached_files %}
-                                            <a class="attachment-chip" href="/download-file/{{ af[0] }}" title="Herunterladen">
-                                                📎 {{ af[1] }} <span class="attachment-size">({{ af[2] }})</span>
-                                            </a>
-                                        {% endfor %}
+                    <div class="detail-list" id="notes-container">
+                        {% if notes %}
+                            {% for note in notes %}
+                                {% set attached_files = note_files_map.get(note[0], []) %}
+                                <div class="note" data-note-id="{{ note[0] }}" data-search-text="{{ (note[1] ~ ' ' ~ (note[3] or '') ~ ' ' ~ (note[4] or '')) | lower }}">
+                                    <div class="note-name-cell">
+                                        <span class="item-icon">📝</span>
+                                        <strong class="note-title">{{ note[1] }}</strong>
                                     </div>
-                                {% endif %}
+                                    <div class="note-meta">
+                                        {% if note[3] %}{{ note[3] }}{% endif %}
+                                        {% if note[4] %} • <strong>{{ note[4] }}</strong>{% endif %}
+                                    </div>
+                                    <div class="note-type-col">
+                                        Notiz{% if attached_files %} ({{ attached_files|length }} 📎){% endif %}
+                                    </div>
 
-                                <div class="note-actions">
-                                    <a class="open-note-link" href="/note/{{ note[0] }}">Im Dokumenteneditor & Verlauf öffnen →</a>
-                                    {% if can_edit_folder %}
-                                        <div class="delete-wrapper" onclick="event.stopPropagation();">
-                                            <button type="button" class="btn-delete-small"
-                                                    onclick="this.nextElementSibling.classList.toggle('open')">
-                                                🗑️ Löschen
-                                            </button>
-                                            <div class="confirm-box">
-                                                <span>Wirklich löschen?</span>
-                                                <div class="confirm-actions">
-                                                    <form method="POST" action="/delete-note/{{ note[0] }}" style="margin: 0;">
-                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                                        {% if active_folder %}
-                                                            <input type="hidden" name="folder_id" value="{{ active_folder }}">
-                                                        {% endif %}
-                                                        <button type="submit" class="btn-confirm-yes">Ja</button>
-                                                    </form>
-                                                    <button type="button" class="btn-confirm-no"
-                                                            onclick="this.closest('.confirm-box').classList.remove('open')">
-                                                        Nein
-                                                    </button>
-                                                </div>
-                                            </div>
+                                    <div class="note-preview">{{ note[2] | safe }}</div>
+
+                                    {% if attached_files %}
+                                        <div class="note-attachments" onclick="event.stopPropagation();">
+                                            {% for af in attached_files %}
+                                                <a class="attachment-chip" href="/download-file/{{ af[0] }}" title="Herunterladen">
+                                                    📎 {{ af[1] }} <span class="attachment-size">({{ af[2] }})</span>
+                                                </a>
+                                            {% endfor %}
                                         </div>
                                     {% endif %}
-                                </div>
-                            </div>
-                        {% endfor %}
-                    {% else %}
-                        <p style="color: var(--text-muted);">In dieser Ansicht gibt es noch keine Notizen.</p>
-                    {% endif %}
 
-                    <!-- Nicht zugewiesene Dateien auf dem FRITZ!Box-Stick -->
-                    <div class="files-section">
-                        <h3 style="margin: 0 0 12px;">📎 Weitere Dateien auf dem FRITZ!Box-Stick</h3>
-                        {% if files %}
-                            {% for file in files %}
-                                <div class="file-item">
-                                    <div class="file-info">
-                                        <div class="file-name">📄 {{ file[1] }}</div>
-                                        <div class="file-meta">
-                                            {{ file[2] }} • Hochgeladen von <strong>{{ file[3] }}</strong> am {{ file[4] }}
-                                        </div>
-                                    </div>
-                                    <div class="file-actions">
-                                        <a class="btn-download" href="/download-file/{{ file[0] }}">⬇️ Download</a>
+                                    <div class="note-actions">
+                                        <a class="open-note-link" href="/note/{{ note[0] }}">Editor →</a>
                                         {% if can_edit_folder %}
-                                            <div class="delete-wrapper">
+                                            <div class="delete-wrapper" onclick="event.stopPropagation();">
                                                 <button type="button" class="btn-delete-small"
                                                         onclick="this.nextElementSibling.classList.toggle('open')">
                                                     🗑️
@@ -767,8 +1102,8 @@
                                                 <div class="confirm-box">
                                                     <span>Wirklich löschen?</span>
                                                     <div class="confirm-actions">
-                                                        <form method="POST" action="/delete-file/{{ file[0] }}" style="margin: 0;">
-                                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                                        <form method="POST" action="/delete-note/{{ note[0] }}" style="margin: 0;">
+                                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                                             {% if active_folder %}
                                                                 <input type="hidden" name="folder_id" value="{{ active_folder }}">
                                                             {% endif %}
@@ -786,95 +1121,63 @@
                                 </div>
                             {% endfor %}
                         {% else %}
-                            <p style="color: var(--text-muted); font-size: 0.9rem;">Keine unzugewiesenen Dateien in diesem Bereich.</p>
+                            <p class="empty-hint">In dieser Ansicht gibt es noch keine Notizen.</p>
                         {% endif %}
                     </div>
-                </section>
 
-                <div>
-                    <!-- Neue Notiz anlegen -->
-                    <section class="card" id="new-note-panel">
-                        {% if can_edit_folder %}
-                            <h3 style="margin-top: 0;">Neue Notiz anlegen</h3>
-                            <form method="POST" action="/dashboard">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                                <label>Titel</label>
-                                <input type="text" name="title" required>
+<!-- Neue-Notiz-Modal (inkl. optionalem Dateianhang) -->
+    {% if can_edit_folder %}
+    <div class="modal-backdrop" id="new-note-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>📝 Neue Notiz anlegen</h3>
+                <button type="button" class="btn-secondary" id="close-new-note-modal">✕</button>
+            </div>
 
-                                <label>Ordner (optional)</label>
-                                <select name="folder_id">
-                                    <option value="">Kein Ordner</option>
-                                    {% for folder in folders %}
-                                        <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
-                                            {{ folder[1] }}
-                                        </option>
-                                    {% endfor %}
-                                    {% for sf in shared_folders %}
-                                        {% if sf[4] == 'edit' %}
-                                            <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
-                                                👥 {{ sf[1] }} (von {{ sf[5] }})
-                                            </option>
-                                        {% endif %}
-                                    {% endfor %}
-                                </select>
+            <form method="POST" action="/dashboard" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-                                <label>Inhalt</label>
-                                <textarea name="content" rows="4" required></textarea>
+                <label>Titel</label>
+                <input type="text" name="title" id="new-note-title" required>
 
-                                <button class="btn-save" type="submit">Speichern</button>
-                            </form>
-                        {% else %}
-                            <h3 style="margin-top: 0; color: var(--text-muted);">Nur Einsicht</h3>
-                            <p style="color: var(--text-muted);">Du hast für diesen geteilten Ordner nur Leserechte. Klicke links auf eine Notiz, um sie anzusehen.</p>
+                <label>Ordner (optional)</label>
+                <select name="folder_id">
+                    <option value="">Kein Ordner</option>
+                    {% for folder in folders %}
+                        <option value="{{ folder[0] }}" {% if active_folder == folder[0] %}selected{% endif %}>
+                            {{ folder[1] }}
+                        </option>
+                    {% endfor %}
+                    {% for sf in shared_folders %}
+                        {% if sf[4] == 'edit' %}
+                            <option value="{{ sf[0] }}" {% if active_folder == sf[0] %}selected{% endif %}>
+                                👥 {{ sf[1] }} (von {{ sf[5] }})
+                            </option>
                         {% endif %}
-                    </section>
+                    {% endfor %}
+                </select>
 
-                    <!-- Datei auf USB-Stick hochladen -->
-                    {% if can_edit_folder %}
-                    <section class="card upload-card">
-                        <h3 style="margin-top: 0; margin-bottom: 14px;">📤 Datei auf USB-Stick hochladen</h3>
-                        <form method="POST" action="/upload-file" enctype="multipart/form-data">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            {% if active_folder %}
-                                <input type="hidden" name="folder_id" value="{{ active_folder }}">
-                            {% endif %}
+                <label>Inhalt</label>
+                <textarea name="content" rows="4" required></textarea>
 
-                            <label>Notiz zuweisen (optional)</label>
-                            <select name="note_id">
-                                <option value="">Keine Notiz (nur im Ordner ablegen)</option>
-                                {% for note in notes %}
-                                    <option value="{{ note[0] }}">📝 {{ note[1] }}</option>
-                                {% endfor %}
-                            </select>
+                <label style="margin-bottom: 6px;">Datei an Notiz anhängen (optional, max. 25 MB)</label>
+                <label class="file-dropzone" id="note-attach-dropzone" style="margin-bottom: 14px;">
+                    <input type="file" name="attachment" id="note-attach-input">
+                    <span class="file-pick-btn" style="padding: 6px 12px; font-size: 0.82rem;">📎 Datei wählen</span>
+                    <span class="file-chosen-name" id="note-attach-name" style="font-size: 0.82rem;">Keine Datei gewählt</span>
+                </label>
 
-                            <label style="margin-bottom: 8px;">Datei auswählen</label>
-                            <label class="file-dropzone" id="file-dropzone">
-                                <input type="file" name="file" id="nas-file-input" required>
-                                <span class="file-pick-btn">📁 Datei auswählen</span>
-                                <span class="file-chosen-name" id="file-chosen-name">Keine Datei ausgewählt</span>
-                            </label>
-
-                            <!-- Live-Dateivorschau -->
-                            <div class="file-preview-box" id="file-preview-box">
-                                <div class="file-preview-header">
-                                    <div class="file-preview-meta" id="file-preview-meta"></div>
-                                    <button type="button" class="btn-clear-file" id="clear-file-btn" title="Auswahl entfernen">✕</button>
-                                </div>
-                                <div id="file-preview-content"></div>
-                            </div>
-
-                            <div class="upload-hint">Wird sicher auf dem FRITZ!Box-NAS gespeichert (max. 25 MB).</div>
-                            <button class="btn-save" type="submit">Hochladen</button>
-                        </form>
-                    </section>
-                    {% endif %}
-                    <!-- Desktop-Vorschau-Editor -->
-                    <section class="card" id="preview-editor-panel" style="display: none; margin-top: 32px;">
+                <button class="btn-save" type="submit">Speichern</button>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+                    <section class="card" id="preview-editor-panel" style="display: none;">
                         <div class="preview-header">
-                            <h3>Dokumentenvorschau</h3>
+                            <h3>👁️ Dokumentenvorschau</h3>
                             <div class="preview-header-actions">
-                                <a class="btn-secondary" id="fullscreen-btn" href="#">⛶ Im Vollbildmodus öffnen</a>
-                                <button type="button" class="btn-secondary" id="close-preview-btn">Schließen</button>
+                                <a class="btn-secondary" id="fullscreen-btn" href="#">⛶ Vollbild</a>
+                                <button type="button" class="btn-secondary" id="close-preview-btn">✕</button>
                             </div>
                         </div>
 
@@ -895,11 +1198,12 @@
                         {% if can_edit_folder %}
                         <div class="preview-footer">
                             <span class="preview-status" id="preview-status"></span>
-                            <button type="button" class="btn-save" id="preview-save-btn" style="width: auto; padding: 10px 24px;">Speichern</button>
+                            <button type="button" class="btn-save" id="preview-save-btn" style="width: auto; padding: 9px 20px;">Speichern</button>
                         </div>
                         {% endif %}
                     </section>
-                </div>
+
+                </aside>
             </div>
         </div>
     </main>
@@ -908,6 +1212,36 @@
         const html = document.documentElement;
         requestAnimationFrame(() => html.classList.add("sidebar-animate"));
 
+        // Ansichtsmodus: Details vs. Kacheln
+        const workspace = document.getElementById("explorer-workspace");
+        const btnViewDetails = document.getElementById("btn-view-details");
+        const btnViewTiles = document.getElementById("btn-view-tiles");
+
+        function applyExplorerView(mode) {
+            const isTiles = mode === "tiles";
+            workspace.classList.toggle("view-tiles", isTiles);
+            btnViewDetails.classList.toggle("active", !isTiles);
+            btnViewTiles.classList.toggle("active", isTiles);
+            localStorage.setItem("explorerView", isTiles ? "tiles" : "details");
+        }
+
+        applyExplorerView(localStorage.getItem("explorerView") === "tiles" ? "tiles" : "details");
+        btnViewDetails.addEventListener("click", () => applyExplorerView("details"));
+        btnViewTiles.addEventListener("click", () => applyExplorerView("tiles"));
+
+        // Live-Suche in der aktuellen Ansicht
+        const searchInput = document.getElementById("explorer-search");
+        if (searchInput) {
+            searchInput.addEventListener("input", () => {
+                const q = searchInput.value.trim().toLowerCase();
+                document.querySelectorAll("#notes-container .note, #files-container .file-item").forEach((el) => {
+                    const hay = el.dataset.searchText || "";
+                    el.style.display = (!q || hay.includes(q)) ? "" : "none";
+                });
+            });
+        }
+
+        // Theme-Switch im Profil-Popover
         const themeToggle = document.getElementById("theme-toggle");
         const themeMenuLabel = document.getElementById("theme-menu-label");
 
@@ -926,7 +1260,7 @@
             syncThemeIcon();
         });
 
-        // Sidebar
+        // Sidebar ein-/ausklappen
         document.getElementById("toggle-btn").addEventListener("click", () => {
             const isOpen = html.classList.toggle("sidebar-open");
             localStorage.setItem("sidebarOpen", isOpen);
@@ -943,7 +1277,7 @@
             if (slideForm.classList.contains("open")) setTimeout(() => newFolderInput.focus(), 150);
         });
 
-        // Teilen- & Berechtigungs-Modal
+        // Teilen-Modal
         const shareModal = document.getElementById("share-modal");
         const openShareBtn = document.getElementById("open-share-modal");
         const closeShareBtn = document.getElementById("close-share-modal");
@@ -953,23 +1287,31 @@
             shareModal.addEventListener("click", (e) => { if (e.target === shareModal) shareModal.classList.remove("open"); });
         }
 
-        // Kontextmenü
+// Kontextmenü für Ordner
         const contextMenu = document.getElementById("context-menu");
         let selectedFolderId = null;
+        let selectedFolderName = "";
 
         document.querySelectorAll(".folder-item").forEach(item => {
             item.addEventListener("contextmenu", (e) => {
-            selectedFolderId = item.dataset.folderId;
-        document.getElementById("delete-folder-form").action = `/delete-folder/${selectedFolderId}`;
                 e.preventDefault();
                 selectedFolderId = item.dataset.folderId;
+                selectedFolderName = item.querySelector("span:last-child")?.textContent?.trim() || "";
+                document.getElementById("delete-folder-form").action = `/delete-folder/${selectedFolderId}`;
                 contextMenu.style.display = "block";
                 contextMenu.style.left = `${e.clientX}px`;
                 contextMenu.style.top = `${e.clientY}px`;
             });
         });
 
-async function saveFolderStyle(payload) {
+        const ctxUploadBtn = document.getElementById("ctx-upload-folder-btn");
+        if (ctxUploadBtn) {
+            ctxUploadBtn.addEventListener("click", () => {
+                contextMenu.style.display = "none";
+                openUploadForFolder(selectedFolderId, selectedFolderName);
+            });
+        }
+        async function saveFolderStyle(payload) {
             if (!selectedFolderId) return;
             await fetch(`/folder-style/${selectedFolderId}`, {
                 method: "POST",
@@ -989,7 +1331,7 @@ async function saveFolderStyle(payload) {
         });
         document.addEventListener("click", (e) => { if (!contextMenu.contains(e.target)) contextMenu.style.display = "none"; });
 
-        // Desktop-Vorschau-Editor
+        // Vorschau-Editor rechts & "+ Neue Notiz"-Fokus
         const newNotePanel = document.getElementById("new-note-panel");
         const previewPanel = document.getElementById("preview-editor-panel");
         const previewTitle = document.getElementById("preview-title");
@@ -997,10 +1339,37 @@ async function saveFolderStyle(payload) {
         const fullscreenBtn = document.getElementById("fullscreen-btn");
         const previewSaveBtn = document.getElementById("preview-save-btn");
         const previewStatus = document.getElementById("preview-status");
+const newNoteModal = document.getElementById("new-note-modal");
+        const openNewNoteBtn = document.getElementById("cmd-new-note");
+        const closeNewNoteBtn = document.getElementById("close-new-note-modal");
+        const noteAttachInput = document.getElementById("note-attach-input");
+        const noteAttachDropzone = document.getElementById("note-attach-dropzone");
+        const noteAttachName = document.getElementById("note-attach-name");
 
-        let currentNoteId = null;
-        let currentNoteCard = null;
-
+        if (openNewNoteBtn && newNoteModal) {
+            openNewNoteBtn.addEventListener("click", () => {
+                newNoteModal.classList.add("open");
+                const t = document.getElementById("new-note-title");
+                if (t) setTimeout(() => t.focus(), 100);
+            });
+        }
+        if (closeNewNoteBtn && newNoteModal) {
+            closeNewNoteBtn.addEventListener("click", () => newNoteModal.classList.remove("open"));
+            newNoteModal.addEventListener("click", (e) => {
+                if (e.target === newNoteModal) newNoteModal.classList.remove("open");
+            });
+        }
+        if (noteAttachInput && noteAttachName && noteAttachDropzone) {
+            noteAttachInput.addEventListener("change", () => {
+                if (noteAttachInput.files && noteAttachInput.files.length > 0) {
+                    noteAttachName.textContent = noteAttachInput.files[0].name;
+                    noteAttachDropzone.classList.add("has-file");
+                } else {
+                    noteAttachName.textContent = "Keine Datei gewählt";
+                    noteAttachDropzone.classList.remove("has-file");
+                }
+            });
+        }
         function formatMini(cmd) {
             document.execCommand(cmd, false, null);
             miniEditor.focus();
@@ -1009,6 +1378,7 @@ async function saveFolderStyle(payload) {
         document.querySelectorAll(".note").forEach(card => {
             card.addEventListener("click", (e) => {
                 if (window.innerWidth <= 768) return;
+                if (e.target.closest("a") || e.target.closest("button") || e.target.closest("form")) return;
                 e.preventDefault();
                 currentNoteId = card.dataset.noteId;
                 currentNoteCard = card;
@@ -1040,7 +1410,7 @@ async function saveFolderStyle(payload) {
                 formData.append("title", previewTitle.value);
                 formData.append("content", miniEditor.innerHTML);
 
-await fetch(`/note/${currentNoteId}`, {
+                await fetch(`/note/${currentNoteId}`, {
                     method: "POST",
                     headers: { "X-CSRF-Token": "{{ csrf_token }}" },
                     body: formData
@@ -1054,7 +1424,13 @@ await fetch(`/note/${currentNoteId}`, {
             });
         }
 
-        // Türkiser Datei-Button & Live-Dateivorschau
+        function formatBytes(bytes) {
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        // Live-Dateivorschau für NAS-Upload
         const nasFileInput = document.getElementById("nas-file-input");
         const fileDropzone = document.getElementById("file-dropzone");
         const fileChosenName = document.getElementById("file-chosen-name");
@@ -1063,12 +1439,6 @@ await fetch(`/note/${currentNoteId}`, {
         const filePreviewContent = document.getElementById("file-preview-content");
         const clearFileBtn = document.getElementById("clear-file-btn");
         let activePreviewUrl = null;
-
-        function formatBytes(bytes) {
-            if (bytes < 1024) return `${bytes} B`;
-            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-        }
 
         function resetFilePreview() {
             if (activePreviewUrl) {
@@ -1116,7 +1486,6 @@ await fetch(`/note/${currentNoteId}`, {
                 }
 
                 const textExtRegex = /\.(txt|md|py|json|csv|log|js|html|css|xml|yml|yaml|ini)$/i;
-
                 if (file.type.startsWith("image/")) {
                     activePreviewUrl = URL.createObjectURL(file);
                     const img = document.createElement("img");
@@ -1147,7 +1516,76 @@ await fetch(`/note/${currentNoteId}`, {
                 clearFileBtn.addEventListener("click", resetFilePreview);
             }
         }
-const profileTrigger = document.getElementById("profile-trigger");
+
+        // Hintergrundbild-Vorschau im Profil-Popover
+        const bgFileInput = document.getElementById("bg-file-input");
+        const bgDropzone = document.getElementById("bg-dropzone");
+        const bgChosenName = document.getElementById("bg-chosen-name");
+        const bgPreviewBox = document.getElementById("bg-preview-box");
+        const bgPreviewMeta = document.getElementById("bg-preview-meta");
+        const bgPreviewImg = document.getElementById("bg-preview-img");
+        const clearBgBtn = document.getElementById("clear-bg-btn");
+        let activeBgPreviewUrl = null;
+
+        function resetBgPreview() {
+            if (activeBgPreviewUrl) {
+                URL.revokeObjectURL(activeBgPreviewUrl);
+                activeBgPreviewUrl = null;
+            }
+            if (bgFileInput) bgFileInput.value = "";
+            if (bgChosenName) bgChosenName.textContent = "Kein Bild gewählt";
+            if (bgDropzone) bgDropzone.classList.remove("has-file");
+            if (bgPreviewBox) bgPreviewBox.classList.remove("open");
+            if (bgPreviewImg) bgPreviewImg.src = "";
+        }
+
+        if (bgFileInput && bgDropzone && bgPreviewBox) {
+            bgFileInput.addEventListener("change", () => {
+                if (activeBgPreviewUrl) {
+                    URL.revokeObjectURL(activeBgPreviewUrl);
+                    activeBgPreviewUrl = null;
+                }
+                if (!bgFileInput.files || bgFileInput.files.length === 0) {
+                    resetBgPreview();
+                    return;
+                }
+                const file = bgFileInput.files[0];
+                bgChosenName.textContent = file.name;
+                bgDropzone.classList.add("has-file");
+                bgPreviewBox.classList.add("open");
+
+                bgPreviewMeta.innerHTML = "";
+                const nameStrong = document.createElement("strong");
+                nameStrong.textContent = file.name;
+                const sizeSpan = document.createElement("span");
+                sizeSpan.textContent = ` (${formatBytes(file.size)})`;
+                bgPreviewMeta.appendChild(nameStrong);
+                bgPreviewMeta.appendChild(sizeSpan);
+
+                if (file.type.startsWith("image/")) {
+                    activeBgPreviewUrl = URL.createObjectURL(file);
+                    bgPreviewImg.src = activeBgPreviewUrl;
+                }
+            });
+            if (clearBgBtn) {
+                clearBgBtn.addEventListener("click", resetBgPreview);
+            }
+        }
+
+        const bgBlurSlider = document.getElementById("bg-blur-slider");
+        const blurValueLabel = document.getElementById("blur-value-label");
+        const customBgImg = document.querySelector("#custom-bg-layer div");
+        if (bgBlurSlider && blurValueLabel) {
+            bgBlurSlider.addEventListener("input", () => {
+                blurValueLabel.textContent = bgBlurSlider.value;
+                if (customBgImg) {
+                    customBgImg.style.filter = `blur(${bgBlurSlider.value * 0.25}px)`;
+                }
+            });
+        }
+
+        // Profil-Popover & Untermenüs
+        const profileTrigger = document.getElementById("profile-trigger");
         const profilePopover = document.getElementById("profile-popover");
         if (profileTrigger && profilePopover) {
             profileTrigger.addEventListener("click", (e) => {
@@ -1177,6 +1615,57 @@ const profileTrigger = document.getElementById("profile-trigger");
                 if (avatarFileInput.files && avatarFileInput.files.length > 0) {
                     avatarAutoForm.submit();
                 }
+            });
+        }
+
+        const fritzModal = document.getElementById("fritz-modal");
+        const openFritzBtn = document.getElementById("open-fritz-modal");
+        const closeFritzBtn = document.getElementById("close-fritz-modal");
+        if (openFritzBtn && fritzModal) {
+            const openFritz = () => fritzModal.classList.add("open");
+            openFritzBtn.addEventListener("click", openFritz);
+            openFritzBtn.addEventListener("keydown", (e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    openFritz();
+                }
+            });
+            closeFritzBtn.addEventListener("click", () => fritzModal.classList.remove("open"));
+            fritzModal.addEventListener("click", (e) => {
+                if (e.target === fritzModal) fritzModal.classList.remove("open");
+            });
+        }
+        const folderUploadModal = document.getElementById("folder-upload-modal");
+        const openFolderUploadBtn = document.getElementById("open-folder-upload-modal");
+        const closeFolderUploadBtn = document.getElementById("close-folder-upload-modal");
+        const uploadTargetFolder = document.getElementById("upload-target-folder");
+        const folderUploadTitle = document.getElementById("folder-upload-title");
+
+        function openUploadForFolder(folderId, folderLabel = "") {
+            if (!folderUploadModal) return;
+            if (uploadTargetFolder && folderId !== undefined) {
+                uploadTargetFolder.value = folderId ? String(folderId) : "";
+            }
+            if (folderUploadTitle) {
+                folderUploadTitle.textContent = folderLabel
+                    ? `📤 Datei hochladen in „${folderLabel}“`
+                    : "📤 Datei in Ordner hochladen";
+            }
+            folderUploadModal.classList.add("open");
+        }
+
+        if (openFolderUploadBtn) {
+            openFolderUploadBtn.addEventListener("click", () => {
+                openUploadForFolder(
+                    "{{ active_folder or '' }}",
+                    "{{ (active_folder_name or '') | e }}"
+                );
+            });
+        }
+        if (closeFolderUploadBtn && folderUploadModal) {
+            closeFolderUploadBtn.addEventListener("click", () => folderUploadModal.classList.remove("open"));
+            folderUploadModal.addEventListener("click", (e) => {
+                if (e.target === folderUploadModal) folderUploadModal.classList.remove("open");
             });
         }
     </script>

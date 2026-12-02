@@ -162,6 +162,75 @@
         .history-meta { font-size: 0.82rem; color: var(--text-muted); margin-bottom: 6px; }
         .history-meta strong { color: var(--text-primary); }
         .history-content { font-size: 0.92rem; color: var(--text-secondary); }
+        .profile-menu-wrap { position: relative; }
+        .profile-trigger {
+            width: 38px; height: 38px; border-radius: 50%; padding: 0;
+            border: 2px solid var(--border-strong); background: var(--bg-body);
+            color: var(--text-primary); font-weight: 700; cursor: pointer;
+            overflow: hidden; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .profile-trigger:hover, .profile-trigger[aria-expanded="true"] { border-color: var(--accent); }
+        .profile-trigger img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .profile-popover {
+            display: none; position: fixed; top: 62px; right: 24px; width: 350px;
+            max-width: calc(100vw - 24px); max-height: calc(100vh - 80px); overflow-y: auto;
+            background: var(--bg-surface); border: 1px solid var(--border-strong);
+            border-radius: 12px; padding: 18px; box-shadow: 0 14px 34px var(--shadow-page); z-index: 1500;
+        }
+        .profile-popover.open { display: block; }
+
+        .avatar-hero-wrap {
+            display: block;
+            flex-shrink: 0;
+            position: relative; width: 92px; height: 92px; margin: 0 auto 14px;
+            border-radius: 50%; overflow: hidden; border: 2px solid var(--accent); cursor: pointer;
+        }
+
+        .avatar-hero-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .avatar-hover-overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.72);
+            color: #fff; font-size: 0.75rem; font-weight: 600; text-align: center;
+            display: flex; align-items: center; justify-content: center; padding: 8px;
+            opacity: 0; transition: opacity 0.18s ease;
+        }
+        .avatar-hero-wrap:hover .avatar-hover-overlay { opacity: 1; }
+
+        .menu-action-btn {
+            width: 100%; text-align: left; background: var(--bg-body); color: var(--text-primary);
+            border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px;
+            margin-bottom: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+        }
+        .menu-action-btn:hover { border-color: var(--accent); }
+        .menu-section {
+            display: none; background: var(--bg-body); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 12px; margin-bottom: 10px;
+        }
+        .menu-section.open { display: block; }
+        .menu-section label { display: block; font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 4px; }
+        .menu-section input[type="text"],
+        .menu-section input[type="email"] {
+            width: 100%; padding: 8px 10px; margin-bottom: 10px; border-radius: 6px;
+            border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary);
+        }
+        .menu-section input[type="range"] { width: 100%; margin-bottom: 10px; }
+
+        .file-preview-box {
+            display: none; margin-top: 0; margin-bottom: 12px; padding: 10px;
+            background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 8px;
+        }
+        .file-preview-box.open { display: block; }
+        .file-preview-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .file-preview-meta { font-size: 0.8rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .btn-clear-file { background: transparent; color: var(--danger); border: 1px solid var(--danger-border); border-radius: 5px; padding: 2px 7px; font-size: 0.75rem; cursor: pointer; }
+        .file-preview-img { display: block; max-width: 100%; max-height: 120px; margin: 8px auto 0; border-radius: 6px; object-fit: contain; }
+
+        .menu-logout {
+            display: block; text-align: center; margin-top: 10px; padding: 9px 12px;
+            border-radius: 8px; border: 1px solid var(--danger); color: var(--danger);
+            text-decoration: none; font-weight: 700; font-size: 0.9rem;
+        }
+        .menu-logout:hover { background: var(--danger); color: #fff; }
 
         @media (max-width: 768px) {
             .document-page { padding: 24px 20px; }
@@ -170,15 +239,24 @@
     </style>
 </head>
 <body>
-    <form id="editor-form" method="POST" action="/note/{{ note[0] }}">
+{% if bg_image %}
+<div id="custom-bg-layer"
+     style="position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;">
+    <div style="width: 100%; height: 100%;
+                background: url('/bg-image/{{ bg_image }}') center / cover no-repeat;
+                filter: blur({{ (bg_blur or 0) * 0.25 }}px);
+                transform: scale(1.08);"></div>
+    <div style="position: absolute; inset: 0; background: rgba(15, 23, 42, 0.35);"></div>
+</div>
+{% endif %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <header class="editor-topbar">
             <a class="back-link" href="{{ '/dashboard?folder=' ~ note[4] if note[4] else '/dashboard' }}">← Zurück</a>
-            <input class="title-input" type="text" name="title" value="{{ note[1] }}" {% if not can_edit %}readonly{% endif %} required>
+            <input class="title-input" type="text" name="title" form="editor-form" value="{{ note[1] }}" {% if not can_edit %}readonly{% endif %} required>
             <div class="save-area">
                 {% if can_edit %}
                     {% if saved %}<span class="saved-badge">✓ Gespeichert</span>{% endif %}
-                    <button class="btn-save" type="submit">Speichern</button>
+                    <button class="btn-save" type="submit" form="editor-form">Speichern</button>
                     <div class="delete-editor-wrap">
                         <button class="btn-delete" type="button"
                                 onclick="document.getElementById('editor-confirm-box').classList.toggle('open')">
@@ -198,11 +276,103 @@
                 {% else %}
                     <span class="readonly-badge">👁️ Nur Einsicht</span>
                 {% endif %}
-                <button type="button" class="theme-switch" id="theme-toggle" title="Dark / Light Mode wechseln" aria-label="Theme wechseln">
-                    <span class="theme-thumb" id="theme-thumb">🌙</span>
-                </button>
-            </div>
+<div class="profile-menu-wrap">
+                    <button type="button" class="profile-trigger" id="profile-trigger"
+                            aria-expanded="false" title="Konto & Einstellungen">
+                        {% if avatar %}
+                            <img src="/avatar/{{ avatar }}" alt="Profilbild">
+                        {% else %}
+                            <span>{{ (username or 'U')[:1] | upper }}</span>
+                        {% endif %}
+                    </button>
+
+                    <div class="profile-popover" id="profile-popover">
+                        <form method="POST" action="/update-avatar" enctype="multipart/form-data" id="avatar-auto-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label class="avatar-hero-wrap" for="avatar-file-input">
+                                {% if avatar %}
+                                    <img src="/avatar/{{ avatar }}" alt="Großes Profilbild">
+                                {% else %}
+                                    <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:2rem;font-weight:700;background:var(--bg-body);">
+                                        {{ (username or 'U')[:1] | upper }}
+                                    </div>
+                                {% endif %}
+                                <span class="avatar-hover-overlay">📷 Profilbild ändern</span>
+                            </label>
+                            <input type="file" name="avatar_file" id="avatar-file-input"
+                                   accept=".png,.jpg,.jpeg,.webp,.gif" style="display:none;">
+                        </form>
+
+                        <button type="button" class="menu-action-btn" data-toggle-section="menu-profile-section">
+                            👤 Profil
+                        </button>
+                        <div class="menu-section" id="menu-profile-section">
+                            <form method="POST" action="/update-profile">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <label>Benutzername</label>
+                                <input type="text" value="{{ username }}" readonly style="opacity:0.75;">
+
+                                <label>Vorname</label>
+                                <input type="text" name="first_name" value="{{ first_name or '' }}" placeholder="Vorname">
+
+                                <label>Nachname</label>
+                                <input type="text" name="last_name" value="{{ last_name or '' }}" placeholder="Nachname">
+
+                                <label>E-Mail-Adresse</label>
+                                <input type="email" name="email" value="{{ email or '' }}" placeholder="name@beispiel.de">
+
+                                <button class="btn-save" type="submit" style="width:100%;padding:9px;font-size:0.9rem;">Profil speichern</button>
+                            </form>
+                            <div style="margin-top:10px;text-align:center;">
+                                <a href="/forgot-password" class="btn-download" style="display:block;padding:7px;">🔑 Passwort zurücksetzen</a>
+                            </div>
+                        </div>
+
+                        <button type="button" class="menu-action-btn" id="theme-toggle">
+                            <span id="theme-menu-label">🌙 Dark / Light Mode wechseln</span>
+                        </button>
+
+                        <button type="button" class="menu-action-btn" data-toggle-section="menu-bg-section">
+                            🖼️ Hintergrund & Blur
+                        </button>
+                        <div class="menu-section" id="menu-bg-section">
+                            <form method="POST" action="/update-background" enctype="multipart/form-data">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <label>Hintergrundbild (PNG, JPG, WEBP, GIF)</label>
+                                <label class="file-dropzone" id="bg-dropzone" style="min-width:0;margin-bottom:12px;">
+                                    <input type="file" name="bg_file" id="bg-file-input" accept=".png,.jpg,.jpeg,.webp,.gif">
+                                    <span class="file-pick-btn" style="padding:6px 10px;font-size:0.8rem;">🖼️ Bild wählen</span>
+                                    <span class="file-chosen-name" id="bg-chosen-name" style="font-size:0.8rem;">Kein Bild gewählt</span>
+                                </label>
+
+                                <div class="file-preview-box" id="bg-preview-box">
+                                    <div class="file-preview-header">
+                                        <div class="file-preview-meta" id="bg-preview-meta"></div>
+                                        <button type="button" class="btn-clear-file" id="clear-bg-btn" title="Auswahl entfernen">✕</button>
+                                    </div>
+                                    <img id="bg-preview-img" class="file-preview-img" alt="Hintergrundvorschau">
+                                </div>
+
+                                <label>Blur-Effekt: <strong id="blur-value-label">{{ bg_blur or 0 }}</strong> / 100</label>
+                                <input type="range" id="bg-blur-slider" name="bg_blur" min="0" max="100" value="{{ bg_blur or 0 }}">
+
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <button class="btn-save" type="submit" style="flex:1;padding:9px;font-size:0.9rem;">Speichern</button>
+                                    {% if bg_image %}
+                                        <button class="btn-download" type="submit" name="remove_bg" value="1">Bild entfernen</button>
+                                    {% endif %}
+                                </div>
+                            </form>
+                        </div>
+
+                        <a class="menu-logout" href="/logout">Ausloggen</a>
+                    </div>
+                </div>            </div>
         </header>
+        <form id="editor-form" method="POST" action="/note/{{ note[0] }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="content" id="hidden-content">
+</form>
 
         {% if can_edit %}
         <div class="toolbar">
@@ -230,9 +400,6 @@
             <label class="color-picker-label">🖍️ <input type="color" value="#facc15" onchange="formatDoc('hiliteColor', this.value)"></label>
         </div>
         {% endif %}
-
-        <input type="hidden" name="content" id="hidden-content">
-    </form>
 
     <form id="delete-form" method="POST" action="/delete-note/{{ note[0] }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -323,36 +490,123 @@
     </div>
 
     <script>
-        const html = document.documentElement;
+const html = document.documentElement;
         const themeToggle = document.getElementById("theme-toggle");
-        const themeThumb = document.getElementById("theme-thumb");
+        const themeMenuLabel = document.getElementById("theme-menu-label");
 
         function syncThemeIcon() {
-            themeThumb.textContent = html.classList.contains("light-mode") ? "☀️" : "🌙";
+            if (!themeMenuLabel) return;
+            const isLight = html.classList.contains("light-mode");
+            themeMenuLabel.textContent = isLight
+                ? "☀️ Light Mode aktiv (zu Dark wechseln)"
+                : "🌙 Dark Mode aktiv (zu Light wechseln)";
         }
         syncThemeIcon();
 
-        themeToggle.addEventListener("click", () => {
-            const isLight = html.classList.toggle("light-mode");
-            localStorage.setItem("theme", isLight ? "light" : "dark");
-            syncThemeIcon();
-        });
+        if (themeToggle) {
+            themeToggle.addEventListener("click", () => {
+                const isLight = html.classList.toggle("light-mode");
+                localStorage.setItem("theme", isLight ? "light" : "dark");
+                syncThemeIcon();
+            });
+        }
 
-        const noteFileInput = document.getElementById("note-file-input");
-        const noteFileDropzone = document.getElementById("note-file-dropzone");
-        const noteFileName = document.getElementById("note-file-name");
-        if (noteFileInput && noteFileDropzone && noteFileName) {
-            noteFileInput.addEventListener("change", () => {
-                if (noteFileInput.files && noteFileInput.files.length > 0) {
-                    noteFileName.textContent = noteFileInput.files[0].name;
-                    noteFileDropzone.classList.add("has-file");
-                } else {
-                    noteFileName.textContent = "Datei auswählen (max. 25 MB)";
-                    noteFileDropzone.classList.remove("has-file");
+        const profileTrigger = document.getElementById("profile-trigger");
+        const profilePopover = document.getElementById("profile-popover");
+        if (profileTrigger && profilePopover) {
+            profileTrigger.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const isOpen = profilePopover.classList.toggle("open");
+                profileTrigger.setAttribute("aria-expanded", String(isOpen));
+            });
+            document.addEventListener("click", (e) => {
+                if (!profilePopover.contains(e.target) && !profileTrigger.contains(e.target)) {
+                    profilePopover.classList.remove("open");
+                    profileTrigger.setAttribute("aria-expanded", "false");
                 }
             });
         }
-    </script>
+
+        document.querySelectorAll("[data-toggle-section]").forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const target = document.getElementById(btn.dataset.toggleSection);
+                if (target) target.classList.toggle("open");
+            });
+        });
+
+        const avatarFileInput = document.getElementById("avatar-file-input");
+        const avatarAutoForm = document.getElementById("avatar-auto-form");
+        if (avatarFileInput && avatarAutoForm) {
+            avatarFileInput.addEventListener("change", () => {
+                if (avatarFileInput.files && avatarFileInput.files.length > 0) {
+                    avatarAutoForm.submit();
+                }
+            });
+        }
+
+        const bgBlurSlider = document.getElementById("bg-blur-slider");
+        const blurValueLabel = document.getElementById("blur-value-label");
+        const customBgImg = document.querySelector("#custom-bg-layer div");
+        if (bgBlurSlider && blurValueLabel) {
+            bgBlurSlider.addEventListener("input", () => {
+                blurValueLabel.textContent = bgBlurSlider.value;
+                if (customBgImg) {
+                    customBgImg.style.filter = `blur(${bgBlurSlider.value * 0.25}px)`;
+                }
+            });
+        }
+
+        const bgFileInput = document.getElementById("bg-file-input");
+        const bgDropzone = document.getElementById("bg-dropzone");
+        const bgChosenName = document.getElementById("bg-chosen-name");
+        const bgPreviewBox = document.getElementById("bg-preview-box");
+        const bgPreviewMeta = document.getElementById("bg-preview-meta");
+        const bgPreviewImg = document.getElementById("bg-preview-img");
+        const clearBgBtn = document.getElementById("clear-bg-btn");
+        let activeBgPreviewUrl = null;
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function resetBgPreview() {
+            if (activeBgPreviewUrl) {
+                URL.revokeObjectURL(activeBgPreviewUrl);
+                activeBgPreviewUrl = null;
+            }
+            if (bgFileInput) bgFileInput.value = "";
+            if (bgChosenName) bgChosenName.textContent = "Kein Bild gewählt";
+            if (bgDropzone) bgDropzone.classList.remove("has-file");
+            if (bgPreviewBox) bgPreviewBox.classList.remove("open");
+            if (bgPreviewImg) bgPreviewImg.src = "";
+        }
+
+        if (bgFileInput && bgDropzone && bgPreviewBox) {
+            bgFileInput.addEventListener("change", () => {
+                if (activeBgPreviewUrl) {
+                    URL.revokeObjectURL(activeBgPreviewUrl);
+                    activeBgPreviewUrl = null;
+                }
+                if (!bgFileInput.files || bgFileInput.files.length === 0) {
+                    resetBgPreview();
+                    return;
+                }
+                const file = bgFileInput.files[0];
+                bgChosenName.textContent = file.name;
+                bgDropzone.classList.add("has-file");
+                bgPreviewBox.classList.add("open");
+                bgPreviewMeta.innerHTML = `<strong>${file.name}</strong> <span>(${formatBytes(file.size)})</span>`;
+                if (file.type.startsWith("image/")) {
+                    activeBgPreviewUrl = URL.createObjectURL(file);
+                    bgPreviewImg.src = activeBgPreviewUrl;
+                }
+            });
+            if (clearBgBtn) {
+                clearBgBtn.addEventListener("click", resetBgPreview);
+            }
+        }    </script>
 
     {% if can_edit %}
     <script>

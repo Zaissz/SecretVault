@@ -5,7 +5,8 @@ import re
 import secrets
 import sqlite3
 import uuid
-from datetime import datetime
+import hashlib
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from flask import Flask, render_template, request, redirect, session, send_file
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -221,6 +222,14 @@ def init_db():
                   password TEXT,
                   reset_token TEXT)""")
     try:
+        c.execute("ALTER TABLE users ADD COLUMN reset_token_created_at TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN reset_token_expires TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
         c.execute("ALTER TABLE users ADD COLUMN bg_image TEXT DEFAULT ''")
     except sqlite3.OperationalError:
         pass
@@ -228,6 +237,7 @@ def init_db():
         c.execute("ALTER TABLE users ADD COLUMN bg_blur INTEGER DEFAULT 0")
     except sqlite3.OperationalError:
         pass
+
     c.execute("""CREATE TABLE IF NOT EXISTS folders 
                  (id INTEGER PRIMARY KEY AUTOINCREMENT,
                   user_id INTEGER,
@@ -412,11 +422,16 @@ def forgot_password():
         user = c.fetchone()
 
         if user:
-            token = secrets.token_urlsafe(24)
-            c.execute("UPDATE users SET reset_token = ? WHERE id = ?", (token, user[0]))
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+            created_at = datetime.utcnow().isoformat()
+            c.execute(
+                "UPDATE users SET reset_token = ?, reset_token_created_at = ? WHERE id = ?",
+                (token_hash, created_at, user[0]),
+            )
             conn.commit()
-            print(f"\n[SIMULIERTE E-MAIL] Reset-Link für {username} ({email}):")
-            print(f"http://127.0.0.1:5000/reset-password/{token}\n")
+            print(f"\n[SIMULIERTE E-MAIL] Reset-Link für {username} ({email}) [gültig 5 Min.]:")
+            print(f"http://127.0.0.1:5000/reset-password/{raw_token}\n")
 
         conn.close()
         message = "Falls Benutzername und E-Mail zusammenpassen, wurde ein Reset-Link generiert (schau ins Terminal)."
@@ -424,16 +439,39 @@ def forgot_password():
     return render_template("forgot_password.html", message=message)
 
 
+
 @app.route("/reset-password/<token>", methods=["GET", "POST"])
 def reset_password(token):
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
-    c.execute("SELECT id FROM users WHERE reset_token = ?", (token,))
+    c.execute(
+        "SELECT id, reset_token_created_at FROM users WHERE reset_token = ?",
+        (token_hash,),
+    )
     user = c.fetchone()
 
     if not user:
         conn.close()
-        return "Ungültiger oder abgelaufener Reset-Link. <a href='/login'>Zum Login</a>"
+        return "Ungültiger oder bereits verwendeter Reset-Link. <a href='/login'>Zum Login</a>"
+
+    user_id, created_raw = user
+    is_expired = True
+    if created_raw:
+        try:
+            created_dt = datetime.fromisoformat(created_raw)
+            is_expired = datetime.utcnow() > (created_dt + timedelta(minutes=5))
+        except ValueError:
+            is_expired = True
+
+    if is_expired:
+        c.execute(
+            "UPDATE users SET reset_token = NULL, reset_token_created_at = NULL WHERE id = ?",
+            (user_id,),
+        )
+        conn.commit()
+        conn.close()
+        return "Der Reset-Link ist abgelaufen (5 Min.). <a href='/forgot-password'>Neuen Link anfordern</a>"
 
     error = None
     if request.method == "POST":
@@ -443,8 +481,10 @@ def reset_password(token):
         else:
             hashed_pw = generate_password_hash(new_password)
             c.execute(
-                "UPDATE users SET password = ?, reset_token = NULL WHERE id = ?",
-                (hashed_pw, user[0]),
+                """UPDATE users
+                   SET password = ?, reset_token = NULL, reset_token_created_at = NULL
+                   WHERE id = ? AND reset_token = ?""",
+                (hashed_pw, user_id, token_hash),
             )
             conn.commit()
             conn.close()
@@ -452,7 +492,6 @@ def reset_password(token):
 
     conn.close()
     return render_template("reset_password.html", error=error, token=token)
-
 
 @app.route("/create-folder", methods=["POST"])
 def create_folder():
@@ -842,8 +881,8 @@ def dashboard():
         raw_files = c.fetchall()
     else:
         c.execute(
-            "SELECT id, title, content, created_by, updated_by FROM notes WHERE user_id = ?",
-            (session["user_id"],),
+    "SELECT id, title, content, created_by, updated_by FROM notes WHERE user_id = ?",
+    (session["user_id"],),
         )
         raw_notes = c.fetchall()
         c.execute(
@@ -872,6 +911,18 @@ def dashboard():
     bg_row = c.fetchone()
     bg_image = (bg_row[0] or "") if bg_row else ""
     bg_blur = (bg_row[1] or 0) if bg_row else 0
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN first_name TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN last_name TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
+    try:
+        c.execute("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''")
+    except sqlite3.OperationalError:
+        pass
     try:
         c.execute("ALTER TABLE users ADD COLUMN first_name TEXT DEFAULT ''")
     except sqlite3.OperationalError:
@@ -924,6 +975,10 @@ def dashboard():
         folder_shares_list=folder_shares_list,
         bg_image=bg_image,
         bg_blur=bg_blur,
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+        avatar=avatar,
     )
 
 
@@ -934,8 +989,20 @@ def view_note(note_id):
 
     conn = sqlite3.connect("database.db")
     c = conn.cursor()
-
+    c.execute(
+        "SELECT username, first_name, last_name, email, avatar, bg_image, bg_blur FROM users WHERE id = ?",
+        (session["user_id"],),
+    )
+    u_row = c.fetchone()
+    current_username = (u_row[0] or session.get("username", "")) if u_row else session.get("username", "")
+    first_name = (u_row[1] or "") if u_row else ""
+    last_name = (u_row[2] or "") if u_row else ""
+    email = (u_row[3] or "") if u_row else ""
+    avatar = (u_row[4] or "") if u_row else ""
+    bg_image = (u_row[5] or "") if u_row else ""
+    bg_blur = (u_row[6] or 0) if u_row else 0
     access = get_note_access(c, note_id, session["user_id"])
+
     if not access:
         conn.close()
         return render_template(
@@ -1011,6 +1078,13 @@ def view_note(note_id):
         saved=saved,
         can_edit=can_edit,
         history=history,
+        username=current_username,
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+        avatar=avatar,
+        bg_image=bg_image,
+        bg_blur=bg_blur,
     )
 
 
