@@ -1,106 +1,93 @@
 # 🔐 SecretVault
 
-**SecretVault** ist eine selbstgehostete Webanwendung zur sicheren Verwaltung von Notizen, Ordnern und Datei-Anhängen – entwickelt mit **Python (Flask)** und **SQLite**, inklusive integriertem **FRITZ!Box-NAS / USB-Stick-Speicher** sowie umfassenden Sicherheitsmechanismen gegen **CSRF**, **Stored XSS** und unberechtigte Zugriffe.
+**SecretVault** ist eine moderne, selbst gehostete Web-Anwendung für verschlüsselt geschützte Notizen, Ordnerverwaltung und Datei-Uploads – gestaltet in einem modernen Stil mit dynamischem Dark/Light-Theme und anpassbaren Akzent- und Pastellfarben.
 
 ---
 
-## ✨ Funktionen
+## ✨ Features
 
-* **Notizen & Dokumenteneditor**
-  * Erstellen, Bearbeiten und Löschen von Notizen mit Live-Vorschau im Dashboard sowie einem eigenen Vollbild-Editor.
-  * Formatierungs-Toolbar (Überschriften, Fett, Kursiv, Unterstrichen, Listen, Text- & Hintergrundfarben).
-  * Automatischer **Änderungsverlauf** pro Notiz mit Zeitstempel und Benutzerzuordnung.
-* **Ordnerverwaltung & Anpassung**
-  * Eigene Ordner erstellen, verwalten und löschen (enthaltene Notizen bleiben unter *Alle Notizen* erhalten).
-  * Individuelles Ordner-Styling per Kontextmenü (Farben & Symbole/Emojis).
-* **Freigaben & Berechtigungssystem**
-  * Ordner gezielt mit anderen Benutzern teilen (`Nur Einsicht` oder `Voller Zugriff`).
-  * Klare Mitglieder- und Berechtigungsübersicht im Dashboard.
-* **Datei-Anhänge über FRITZ!Box USB-Stick (NAS)**
-  * Hochladen, Herunterladen und Löschen von Dateien (bis max. 25 MB pro Datei), optional direkt einer Notiz zugewiesen.
-  * Live-Dateivorschau im Browser vor dem Upload (Bilder, PDFs, Textdateien).
-* **Benutzeroberfläche**
-  * Animierter **Dark / Light Mode** sowie ausklappbare Seitenleiste mit gespeichertem Zustand im Browser.
-
----
-
-## 🛡️ Sicherheitskonzept (DevSecOps)
-
-* **CSRF-Schutz (Cross-Site Request Forgery):**
-  * Kryptografisch zufälliges Session-Token (`secrets.token_hex(32)`).
-  * Globale Prüfung aller `POST`-Requests über `@app.before_request` (Formularfeld `csrf_token` sowie `X-CSRF-Token`-Header bei `fetch()`-Aufrufen) mit `hmac.compare_digest` und eigener `403`-Fehlerseite.
-* **Schutz vor Stored XSS:**
-  * Serverseitiger HTML-Sanitizer (`HTMLSanitizer`), der nur freigegebene Tags (`p`, `b`, `strong`, `i`, `em`, `u`, `ul`, `ol`, `li`, `h1`–`h3`, `div`, `span`, `font`) und sichere CSS-Eigenschaften zulässt.
-* **Sichere Passwörter & Authentifizierung:**
-  * Passwort-Hashing über `werkzeug.security` (`generate_password_hash` / `check_password_hash`).
-  * Passwortrichtlinie bei Registrierung und Reset (mind. 12 Zeichen, Großbuchstabe, Zahl, Sonderzeichen).
-* **Zugriffskontrolle & Dateisicherheit:**
-  * Serverseitige Prüfung der Eigentümer- und Freigaberechte für Ordner, Notizen und Dateien.
-  * Entkoppelte Speicherung hochgeladener Dateien über UUID-Dateinamen (`*.bin`) auf dem NAS-Pfad.
+* **Sichere Authentifizierung & Ersteinrichtung**
+  * Automatisches `/setup` beim allerersten Start zum Anlegen des Administrator-Accounts (wird danach automatisch gesperrt).
+  * Registrierung, Login, Passwort-Zurücksetzen und Logout mit Passwort-Komplexitätsprüfung (mind. 10 Zeichen, Groß-/Kleinbuchstaben, Zahl, Sonderzeichen) und `scrypt`/`pbkdf2`-Hashing.
+  * Durchgängiger CSRF-Schutz (`Flask-WTF`) und sichere Session-Cookies.
+* **Ordner- & Berechtigungssystem**
+  * Eigene Ordner anlegen, farblich einfärben und mit Emojis/Icons versehen.
+  * Ordner mit anderen Benutzern teilen – wahlweise mit **Nur-Einsicht (`read`)** oder **vollem Schreibzugriff (`edit`)**.
+* **Notizen & Vollbild-Dokument-Editor**
+  * Detail- und Kachelansicht im Dashboard inklusive Live-Suchfilter und rechter Schnellvorschau.
+  * Vollbild-Editor mit Formatierungsleiste (Überschriften, Fett/Kursiv/Unterstrichen/Durchgestrichen, Listen, Ausrichtung, Text- & Hervorhebungsfarben, Rückgängig/Wiederholen), Größenumschalter (`Kompakt`, `Breit`, `Vollbild`) und Live-Wort-/Zeichenzähler.
+* **Datei-Management & Vorschau**
+  * Dateien direkt an Notizen anhängen oder in Ordner hochladen (bis 25 MB).
+  * Integrierte Direktvorschau für Bilder, PDFs und Text-/Code-Dateien sowie Download-Funktion.
+* **Personalisierbares UI & Theming**
+  * **Dark Mode** und **Light Mode**.
+  * Frei einstellbarer **HSL-Farbton**, **Sättigung** und **Helligkeit / Pastell-Regler** inklusive Schnell-Presets.
+  * Eigenes Profilbild sowie individuelles Hintergrundbild mit einstellbarem **Blur-Effekt**.
 
 ---
 
-## 🛠️ Tech-Stack
+## 🗂️ Projektstruktur
 
-* **Backend:** Python 3, Flask
-* **Datenbank:** SQLite (`database.db`, wird beim Start automatisch initialisiert)
-* **Frontend:** HTML5, CSS3 (Custom Properties / Dark & Light Mode), Vanilla JavaScript
-* **Dateispeicher:** Lokaler Netzwerkpfad / FRITZ!Box USB-Stick (`FRITZ.NAS`)
+```text
+Secret_Vault/
+├── app.py                  # Flask-App, Konfiguration, CSRF-Schutz & Blueprint-Registrierung
+├── database.py             # SQLite-Verbindung, Schema-Initialisierung & Hilfsfunktionen
+├── run_waitress.py         # Produktionsserver-Startskript (Waitress)
+├── routes/
+│   ├── auth.py             # /setup, /login, /register, /forgot-password, /logout
+│   ├── files.py            # Profil, Avatar, Hintergrundbild/Blur & Datei-Uploads/-Vorschau
+│   └── notes.py            # Dashboard, Ordner-Sharing, Notizen & Vollbild-Editor
+├── templates/
+│   └── dashboard.html      # Hauptoberfläche im Explorer-Stil
+└── uploads/                # Lokale Uploads (Avatare, Hintergründe, Dateien – via .gitignore ausgeschlossen)
+```
 
 ---
 
 ## 🚀 Installation & Start
 
-1. **Repository klonen:**
-   ```bash
-   git clone https://github.com/Zaissz/SecretVault.git
-   cd SecretVault
-   ```
-
-2. **Abhängigkeiten installieren:**
-   ```bash
-   pip install flask werkzeug
-   ```
-
-3. **NAS-Pfad anpassen (optional):**
-   Passe in `app.py` bei Bedarf die Variable `NAS_UPLOAD_DIR` an deinen lokalen Speicher- oder FRITZ!Box-NAS-Pfad an:
-   ```python
-   NAS_UPLOAD_DIR = r"\\192.168.178.45\FRITZ.NASzaissz\VOLUME\SecretVault_Files"
-   ```
-
-4. **Anwendung starten:**
-   ```bash
-   python app.py
-   ```
-   Die Anwendung läuft anschließend unter `http://127.0.0.1:5000` (sowie im lokalen Netzwerk/VPN über Port `5000`).
-
----
-
-## 📁 Projektstruktur
-
-```text
-SecretVault/
-├── app.py                  # Flask-Backend, Datenbank-Setup, Routen & Sicherheitslogik
-├── templates/
-│   ├── dashboard.html      # Hauptansicht mit Ordnern, Notizen, Vorschau-Editor & Upload
-│   ├── note_editor.html    # Vollbild-Dokumenteneditor inkl. Anhängen & Verlauf
-│   ├── login.html          # Login-Seite
-│   ├── login_success.html  # Willkommens-Animation nach dem Login
-│   ├── register.html       # Registrierung mit Live-Passwort-Check
-│   ├── register_success.html
-│   ├── forgot_password.html
-│   ├── reset_password.html
-│   └── error_403.html      # Fehlerseite für 403 / 404 / 413 / 503 Meldungen
-└── README.md
+### 1. Repository klonen
+```bash
+git clone https://github.com/Zaissz/SecretVault.git
+cd SecretVault
 ```
 
+### 2. Virtuelle Umgebung einrichten & Abhängigkeiten installieren
+```bash
+python -m venv .venv
+# Windows (PowerShell):
+.\.venv\Scripts\Activate.ps1
+# Linux / macOS:
+source .venv/bin/activate
+
+pip install flask flask-wtf werkzeug waitress
+```
+
+### 3. Anwendung starten
+Über **Waitress** (empfohlen):
+```bash
+python run_waitress.py
+```
+Oder direkt über Flask:
+```bash
+python app.py
+```
+
+Danach im Browser **`http://127.0.0.1:5000`** öffnen. Beim ersten Aufruf erscheint automatisch die Ersteinrichtung zum Anlegen des Admin-Kontos.
+
 ---
 
-## 🔑 Standard-Testzugänge (Initialisierung)
+## ⚙️ Umgebungsvariablen (optional)
 
-Beim ersten Start legt `init_db()` automatisch zwei Beispiel-Accounts an (sofern noch keine Benutzer existieren):
+| Variable | Standard | Beschreibung |
+| :--- | :--- | :--- |
+| `SECRET_KEY` | *zufällig generiert* | Fester geheimer Schlüssel für Flask-Sessions (empfohlen für den Dauerbetrieb) |
+| `USE_HTTPS` | `0` | Auf `1` setzen, wenn SecretVault hinter einem HTTPS-Reverse-Proxy läuft (`SESSION_COOKIE_SECURE`) |
 
-* **Admin:** `admin` / `SuperGeheim99!`
-* **Gast:** `gast` / `GastPasswort99!`
+---
 
-*(Hinweis: Nach dem ersten Testbetrieb sollten die Standard-Accounts geändert oder gelöscht werden.)*
+## 🛠️ Tech-Stack
+
+* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, Waitress
+* **Datenbank:** SQLite (`vault.db`)
+* **Frontend:** HTML5, dynamisches CSS-Theming (CSS Variables & HSL), Vanilla JavaScript
