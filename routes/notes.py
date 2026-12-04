@@ -1,7 +1,7 @@
 from datetime import datetime
 from flask import Blueprint, abort, redirect, render_template, render_template_string, request, session, url_for
 from flask_wtf.csrf import generate_csrf
-from database import get_db, login_required
+from database import can_edit, folder_role, get_db, login_required, note_role, sanitize_html
 from routes.auth import AUTH_THEME_CSS, THEME_TOGGLE_JS
 from routes.files import save_uploaded_file
 
@@ -80,6 +80,12 @@ def share_folder(folder_id):
 @login_required
 def unshare_folder(folder_id, target_user_id):
     db = get_db()
+    folder = db.execute(
+        "SELECT id FROM folders WHERE id = ? AND owner_id = ?",
+        (folder_id, session["user_id"]),
+    ).fetchone()
+    if not folder:
+        abort(404)
     db.execute(
         "DELETE FROM folder_shares WHERE folder_id = ? AND user_id = ?",
         (folder_id, target_user_id),
@@ -93,6 +99,8 @@ def unshare_folder(folder_id, target_user_id):
 def delete_note(note_id):
     folder_id = request.form.get("folder_id")
     db = get_db()
+    if not can_edit(note_role(db, note_id, session["user_id"])):
+        abort(404)
     db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
     db.commit()
     if folder_id:
@@ -105,12 +113,15 @@ def delete_note(note_id):
 def note_detail(note_id):
     db = get_db()
     note = db.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-    if not note:
+    role = note_role(db, note_id, session["user_id"]) if note else None
+    if not note or role is None:
         abort(404)
 
     if request.method == "POST":
+        if not can_edit(role):
+            abort(403)
         title = request.form.get("title", "").strip() or note["title"]
-        content = request.form.get("content", note["content"])
+        content = sanitize_html(request.form.get("content", note["content"]))
         db.execute(
             "UPDATE notes SET title = ?, content = ?, last_editor = ? WHERE id = ?",
             (title, content, session.get("username"), note_id),
@@ -235,7 +246,7 @@ def note_detail(note_id):
                         <button type="button" data-cmd="undo">↶</button>
                         <button type="button" data-cmd="redo">↷</button>
                     </div>
-                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="true">{{ note['content'] | safe }}</div>
+                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="true">{{ note_html | safe }}</div>
                     <div class="doc-statusbar">
                         <span>Autor: <strong>{{ note['author'] }}</strong>{% if note['last_editor'] %} • Zuletzt bearbeitet von <strong>{{ note['last_editor'] }}</strong>{% endif %} • Erstellt am <strong>{{ note['created_at'] }}</strong></span>
                         <span id="doc-word-stats">0 Wörter • 0 Zeichen</span>
@@ -296,6 +307,7 @@ def note_detail(note_id):
         </html>
         """,
         note=note,
+        note_html=sanitize_html(note["content"]),
         bg_image=bg_image,
         bg_blur=bg_blur,
     )
@@ -314,6 +326,9 @@ def dashboard():
         content = request.form.get("content", "").strip()
         folder_raw = request.form.get("folder_id", "").strip()
         folder_id = int(folder_raw) if folder_raw.isdigit() else None
+        if folder_id is not None and not can_edit(folder_role(db, folder_id, uid)):
+            abort(403)
+        content = sanitize_html(content)
         if title and content:
             cur = db.execute(
                 """
@@ -364,6 +379,8 @@ def dashboard():
     folder_owner_name = username
     folder_shares_list = []
 
+    if active_folder is not None and folder_role(db, active_folder, uid) is None:
+        active_folder = None
     if active_folder is not None:
         f_row = db.execute(
             """
@@ -381,11 +398,7 @@ def dashboard():
             folder_owner_name = f_row["owner_name"]
             is_folder_owner = f_row["owner_id"] == uid
             if not is_folder_owner:
-                perm_row = db.execute(
-                    "SELECT permission FROM folder_shares WHERE folder_id = ? AND user_id = ?",
-                    (active_folder, uid),
-                ).fetchone()
-                can_edit_folder = bool(perm_row and perm_row["permission"] == "edit")
+                can_edit_folder = can_edit(folder_role(db, active_folder, uid))
 
             folder_shares_list = [
                 tuple(r)
@@ -421,7 +434,10 @@ def dashboard():
             (uid,),
         ).fetchall()
 
-    notes = [tuple(r) for r in note_rows]
+    notes = [
+        (r["id"], r["title"], sanitize_html(r["content"]), r["author"], r["last_editor"], r["created_at"])
+        for r in note_rows
+    ]
     note_files_map = {}
     files = []
     for fr in file_rows:
