@@ -1,5 +1,4 @@
 import os
-
 from flask import Flask, redirect, render_template_string, request, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
