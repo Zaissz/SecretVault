@@ -41,12 +41,13 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 | Zugriffskontrolle | Notizen, Dateien und Ordner (inkl. `dashboard?folder=`) werden auf Besitz bzw. Freigabe geprüft (behebt IDOR). |
 | Stored XSS | Notiz-Inhalte werden beim Speichern bereinigt, bevor sie gerendert werden. |
 | Datei-Vorschau | HTML/SVG nicht inline. Strenge CSP und `X-Content-Type-Options: nosniff`. |
-| Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global gesetzt. |
+| Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global gesetzt. HSTS bei `USE_HTTPS=1`. |
 | Login-Schutz | Sperre nach 5 Fehlversuchen in 15 Minuten. |
 | Upload-Limit | Maximal 25 MB pro Anfrage, auch für Avatare und Hintergründe. |
 | Konfiguration | `SECRET_KEY` ist Pflicht. Ohne Wert startet die App nicht. Keine Fallback-Secrets im Code. |
 | Repository | Entfernt: `db.py` (ungenutzter Code mit Default-Zugangsdaten), `config.py` (Netzwerkpfad, Fallback-Secret), Nutzerdaten unter `instance/`. |
 | Passwort-Regeln | Einheitlich mind. 10 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. |
+| HTTPS | Optional direkt über `SSL_CERT`/`SSL_KEY` (cheroot). Standard bleibt HTTP auf `127.0.0.1`. |
 
 **Hinweis:** Die Git-Historie enthält ältere Stände mit Default-Zugangsdaten. Wer diese Geheimnisse einmal im Repo hatte, sollte sie rotieren.
 
@@ -64,7 +65,7 @@ Secret_Vault/
 ├── app.py                  # Flask-App, Konfiguration, CSRF-Schutz, Security-Header & Blueprint-Registrierung
 ├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Login-Sperre
 ├── manage.py               # Kommandozeilen-Verwaltung (z. B. Passwort-Reset)
-├── run_waitress.py         # Produktionsserver-Startskript (Waitress)
+├── run_waitress.py         # Startskript: Waitress (Standard) oder HTTPS über cheroot
 ├── test_sv.py              # Testskript
 ├── routes/
 │   ├── auth.py             # /setup, /login, /register, /forgot-password (Hinweis), /logout
@@ -106,7 +107,7 @@ $env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 ### 4. Anwendung starten
-Über **Waitress** (empfohlen):
+Über **Waitress** (Standard, HTTP):
 ```bash
 python run_waitress.py
 ```
@@ -129,7 +130,25 @@ python manage.py reset-password <benutzername>
 | Variable | Standard | Beschreibung |
 | :--- | :--- | :--- |
 | `SECRET_KEY` | *keiner (Pflicht)* | Geheimer Schlüssel für Flask-Sessions. Muss gesetzt sein, sonst startet die App nicht. |
-| `USE_HTTPS` | `0` | Auf `1` setzen, wenn SecretVault hinter einem HTTPS-Reverse-Proxy läuft (`SESSION_COOKIE_SECURE`) |
+| `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft. Aktiviert Secure-Cookies und den HSTS-Header. |
+| `SSL_CERT` | *leer* | Pfad zur Zertifikatsdatei (PEM). Zusammen mit `SSL_KEY` startet der Server mit HTTPS. |
+| `SSL_KEY` | *leer* | Pfad zum privaten Schlüssel (PEM) |
+| `HOST` | `127.0.0.1` | Bind-Adresse. Für Zugriff aus dem Netz `0.0.0.0` setzen. |
+| `PORT` | `5000` | Port des Servers |
+
+### HTTPS mit selbstsigniertem Zertifikat (Heimnetz/Test)
+
+```bash
+mkdir -p certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout certs/key.pem -out certs/cert.pem
+
+export SSL_CERT=certs/cert.pem SSL_KEY=certs/key.pem USE_HTTPS=1
+python run_waitress.py     # läuft dann auf https://127.0.0.1:5000
+```
+
+Der Browser zeigt eine Zertifikatswarnung, weil das Zertifikat nicht von einer öffentlichen CA stammt. Für den Produktivbetrieb mit öffentlicher Domain ein echtes Zertifikat verwenden (z. B. Let's Encrypt über Caddy oder nginx als Reverse-Proxy). Dann `run_waitress.py` ohne `SSL_CERT`/`SSL_KEY` starten und `USE_HTTPS=1` setzen.
 
 ---
 
@@ -142,6 +161,6 @@ SECRET_KEY=test-key-123 python test_sv.py
 
 ## 🛠️ Tech-Stack
 
-* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, Waitress
+* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, Waitress, cheroot (nur für HTTPS)
 * **Datenbank:** SQLite (`vault.db`)
 * **Frontend:** HTML5, dynamisches CSS-Theming (CSS Variables & HSL), Vanilla JavaScript
