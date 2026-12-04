@@ -24,3 +24,9 @@ instance/
 .DS_Store
 Thumbs.db
 .vs/
+
+# Lokale TLS-Zertifikate
+certs/
+*.pem
+*.key
+*.crt
