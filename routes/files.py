@@ -1,3 +1,4 @@
+
 from datetime import datetime
 from pathlib import Path
 import secrets
@@ -11,8 +12,19 @@ from database import (
     FILES_DIR,
     MAX_FILE_BYTES,
     format_size,
+    can_edit,
+    file_role,
+    folder_role,
     get_db,
     login_required,
+    note_role,
+)
+
+# Dateitypen, die im Browser aktiv werden koennen: nie inline ausliefern.
+ACTIVE_CONTENT_EXTS = {".html", ".htm", ".svg", ".xhtml", ".xml", ".js"}
+PREVIEW_CSP = (
+    "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
+    "object-src 'self'; frame-ancestors 'self'"
 )
 
 files_bp = Blueprint("files", __name__)
@@ -161,6 +173,13 @@ def upload_file():
     note_raw = request.form.get("note_id", "").strip()
     folder_id = int(folder_raw) if folder_raw.isdigit() else None
     note_id = int(note_raw) if note_raw.isdigit() else None
+    db = get_db()
+    if note_id is not None:
+        if not can_edit(note_role(db, note_id, session["user_id"])):
+            abort(403)
+    elif folder_id is not None:
+        if not can_edit(folder_role(db, folder_id, session["user_id"])):
+            abort(403)
     save_uploaded_file(request.files.get("file"), folder_id, note_id)
     return redirect(url_for("notes.dashboard", folder=folder_id) if folder_id else url_for("notes.dashboard"))
 
@@ -168,7 +187,10 @@ def upload_file():
 @files_bp.route("/download-file/<int:file_id>")
 @login_required
 def download_file(file_id):
-    row = get_db().execute("SELECT filename, stored_name FROM files WHERE id = ?", (file_id,)).fetchone()
+    db = get_db()
+    if file_role(db, file_id, session["user_id"]) is None:
+        abort(404)
+    row = db.execute("SELECT filename, stored_name FROM files WHERE id = ?", (file_id,)).fetchone()
     if not row:
         abort(404)
     path = FILES_DIR / Path(row["stored_name"]).name
@@ -180,13 +202,25 @@ def download_file(file_id):
 @files_bp.route("/preview-file/<int:file_id>")
 @login_required
 def preview_file(file_id):
-    row = get_db().execute("SELECT filename, stored_name FROM files WHERE id = ?", (file_id,)).fetchone()
+    db = get_db()
+    if file_role(db, file_id, session["user_id"]) is None:
+        abort(404)
+    row = db.execute("SELECT filename, stored_name FROM files WHERE id = ?", (file_id,)).fetchone()
     if not row:
         abort(404)
     path = FILES_DIR / Path(row["stored_name"]).name
     if not path.is_file():
         abort(404)
-    return send_from_directory(FILES_DIR, path.name, as_attachment=False)
+    # Aktive Inhalte (HTML/SVG/JS ...) werden nie inline ausgeliefert -> kein Stored XSS.
+    suffix = Path(row["filename"]).suffix.lower()
+    if suffix in ACTIVE_CONTENT_EXTS:
+        return send_from_directory(
+            FILES_DIR, path.name, as_attachment=True, download_name=row["filename"]
+        )
+    response = send_from_directory(FILES_DIR, path.name, as_attachment=False)
+    response.headers["Content-Security-Policy"] = PREVIEW_CSP
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @files_bp.route("/delete-file/<int:file_id>", methods=["POST"])
@@ -195,6 +229,8 @@ def delete_file(file_id):
     folder_raw = request.form.get("folder_id", "").strip()
     folder_id = int(folder_raw) if folder_raw.isdigit() else None
     db = get_db()
+    if not can_edit(file_role(db, file_id, session["user_id"])):
+        abort(404)
     row = db.execute("SELECT stored_name FROM files WHERE id = ?", (file_id,)).fetchone()
     if row:
         (FILES_DIR / Path(row["stored_name"]).name).unlink(missing_ok=True)
