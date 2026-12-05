@@ -342,6 +342,14 @@ def login():
         username_val = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         ip = request.remote_addr or ""
+
+        # Ueberlange Benutzernamen werden weder als Schluessel gespeichert noch an die Maske
+        # zurueckgegeben (sonst waere der Speicher pro Anfrage beliebig gross). Sie zaehlen
+        # nur gegen die IP-Grenze und sind immer ungueltig.
+        if len(username_val) > MAX_USERNAME_LENGTH:
+            login_ip_throttle.record(ip)
+            return _render_login("Ungültige Zugangsdaten.", "")
+
         pair_key = f"{ip}|{username_val.lower()}"
 
         if login_pair_throttle.is_blocked(pair_key) or login_ip_throttle.is_blocked(ip):

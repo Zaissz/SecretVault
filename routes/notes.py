@@ -242,13 +242,13 @@ def note_detail(note_id):
                         <button type="button" class="theme-mini-btn" id="auth-theme-btn">🌙 / ☀️</button>
                     </div>
                 </div>
-                <form method="post" id="full-note-form">
+                <form method="post" id="full-note-form"{% if not editable %} onsubmit="return false"{% endif %}>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="content" id="hidden-note-content">
                     <label for="note-title-input">Titel</label>
-                    <input id="note-title-input" class="title-input-lg" type="text" name="title" value="{{ note['title'] }}" required>
+                    <input id="note-title-input" class="title-input-lg" type="text" name="title" value="{{ note['title'] }}" required{% if not editable %} readonly{% endif %}>
                     <label>Formatierung & Inhalt</label>
-                    <div class="word-toolbar" role="toolbar">
+                    {% if editable %}<div class="word-toolbar" role="toolbar">
                         <select id="format-block-select" title="Absatzformat">
                             <option value="P">Normaler Text</option>
                             <option value="H1">Überschrift 1</option>
@@ -273,15 +273,15 @@ def note_detail(note_id):
                         <div class="toolbar-sep"></div>
                         <button type="button" data-cmd="undo">↶</button>
                         <button type="button" data-cmd="redo">↷</button>
-                    </div>
-                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="true">{{ note_html | sanitize }}</div>
+                    </div>{% endif %}
+                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="{{ 'true' if editable else 'false' }}">{{ note_html | sanitize }}</div>
                     <div class="doc-statusbar">
                         <span>Autor: <strong>{{ note['author'] }}</strong>{% if note['last_editor'] %} • Zuletzt bearbeitet von <strong>{{ note['last_editor'] }}</strong>{% endif %} • Erstellt am <strong>{{ note['created_at'] }}</strong></span>
                         <span id="doc-word-stats">0 Wörter • 0 Zeichen</span>
                     </div>
                     <div class="editor-actions">
                         <div class="editor-actions-left">
-                            <button class="btn-save" type="submit">💾 Speichern</button>
+                            {% if editable %}<button class="btn-save" type="submit">💾 Speichern</button>{% endif %}
                             <a class="btn-secondary" href="/dashboard{% if note['folder_id'] %}?folder={{ note['folder_id'] }}{% endif %}">← Zurück</a>
                         </div>
                         <span style="font-size: 0.78rem; color: var(--text-muted);">Tipp: Unten rechts an der Ecke ziehen, um die Höhe anzupassen</span>
@@ -338,6 +338,7 @@ def note_detail(note_id):
         note_html=sanitize_html(note["content"]),
         bg_image=bg_image,
         bg_blur=bg_blur,
+        editable=can_edit(role),
     )
 
 
@@ -453,13 +454,25 @@ def dashboard():
             (active_folder,),
         ).fetchall()
     else:
+        # Eigene Eintraege, die nicht in einem fremden Ordner liegen (dort gilt nur die Ordner-Freigabe).
         note_rows = db.execute(
-            "SELECT id, title, content, author, last_editor, created_at FROM notes WHERE owner_id = ? ORDER BY id DESC",
-            (uid,),
+            """
+            SELECT id, title, content, author, last_editor, created_at FROM notes
+            WHERE owner_id = ? AND (folder_id IS NULL OR folder_id IN (SELECT id FROM folders WHERE owner_id = ?))
+            ORDER BY id DESC
+            """,
+            (uid, uid),
         ).fetchall()
         file_rows = db.execute(
-            "SELECT id, filename, size_label, uploaded_by, uploaded_at, note_id FROM files WHERE owner_id = ? ORDER BY id DESC",
-            (uid,),
+            """
+            SELECT id, filename, size_label, uploaded_by, uploaded_at, note_id FROM files
+            WHERE owner_id = ?
+              AND (folder_id IS NULL OR folder_id IN (SELECT id FROM folders WHERE owner_id = ?))
+              AND (note_id IS NULL OR note_id IN (
+                    SELECT id FROM notes WHERE folder_id IS NULL OR folder_id IN (SELECT id FROM folders WHERE owner_id = ?)))
+            ORDER BY id DESC
+            """,
+            (uid, uid, uid),
         ).fetchall()
 
     notes = [

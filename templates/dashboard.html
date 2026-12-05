@@ -1941,7 +1941,7 @@ const rightFilePanel = document.getElementById("file-preview-panel");
                 if (fritzModal) fritzModal.classList.remove("open");
 
                 const previewUrl = `/preview-file/${fileId}`;
-                if (/\.(png|jpe?g|gif|webp|svg)$/i.test(fileName)) {
+                if (/\.(png|jpe?g|gif|webp)$/i.test(fileName)) {
                     const img = document.createElement("img");
                     img.src = previewUrl;
                     img.alt = fileName;

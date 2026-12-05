@@ -432,13 +432,17 @@ shutil.copytree(_repo, _envtest / "r", ignore=shutil.ignore_patterns(
     "__pycache__", "instance", "uploads", ".git", "*.db", ".env", "*.sqlite*"))
 _env_base = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
 _probe = [sys.executable, "-c", "import app; print('STARTED')"]
+# manage.py importiert app.py erst im __main__-Block; reset-password mit unbekanntem Namen bricht danach ohne Eingabe ab (Code 1).
+_mg_probe = [sys.executable, "manage.py", "reset-password", "niemand"]
 _no_env = subprocess.run(_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
 check("ohne .env und SECRET_KEY: Start scheitert", _no_env.returncode != 0 and "SECRET_KEY" in _no_env.stderr)
+_mg_no = subprocess.run(_mg_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
+check("manage.py ohne .env und SECRET_KEY: scheitert", _mg_no.returncode != 0 and "SECRET_KEY" in _mg_no.stderr)
 (_envtest / "r" / ".env").write_text("SECRET_KEY=from-dotenv-file\n", encoding="utf-8")
 _with_env = subprocess.run(_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
 check("app.py laedt .env selbst (ohne Umgebungsvariable)", _with_env.returncode == 0 and "STARTED" in _with_env.stdout)
-_mg = subprocess.run([sys.executable, "-c", "import manage, sys; sys.exit(0)"], cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
-check("manage.py startet mit .env", _mg.returncode == 0)
+_mg = subprocess.run(_mg_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
+check("manage.py laedt .env: reset-password laeuft bis zur Benutzersuche", _mg.returncode == 1 and "Kein Benutzer" in _mg.stderr)
 
 anon = client()
 r = anon.post(f"/note/{nid_a2}", data={"title": "x"}, headers={"X-CSRF-Token": "t"})
@@ -479,6 +483,69 @@ check("Registrierung: 65 Zeichen abgelehnt", b"64 Zeichen" in r.data)
 con = db()
 check("Registrierung: zu langer Name nicht angelegt", con.execute("SELECT COUNT(*) FROM users WHERE username=?", ("u" * 65,)).fetchone()[0] == 0)
 con.close()
+
+# --- Runde 5: Login-Name-Laenge, Ordner-Entzug, Lesemodus, SVG-Vorschau ---
+# Login: 70000-Zeichen-Name fuellt weder Pair-Throttle noch Antwort
+_long_ip = "198.51.100.90"
+lg = client()
+lg.environ_base["REMOTE_ADDR"] = _long_ip
+_long_name = "L" * 70000
+for _ in range(30):
+    lg.post("/login", data={"username": _long_name, "password": PW})
+check("Login: langer Name legt keinen Pair-Throttle-Eintrag an", len(database.login_pair_throttle._entries) == 0)
+r = lg.post("/login", data={"username": _long_name, "password": PW})
+check("Login: langer Name wird nicht in der Antwort gespiegelt", _long_name.encode() not in r.data)
+r = lg.post("/login", data={"username": "alice", "password": PW})
+check("Login: nach langen Versuchen IP-Sperre greift", b"Zu viele" in r.data)
+
+# Ordner-Entzug: Bob's Notiz und Datei im geteilten Ordner verlieren Zugriff
+fid_r = int(a.post("/create-folder", data={"name": "R5Ordner"}).headers["Location"].split("folder=")[1])
+a.post(f"/share-folder/{fid_r}", data={"username": "bob", "permission": "edit"})
+b.post("/dashboard", data={"title": "R5BobNotiz", "content": "<p>bob</p>", "folder_id": str(fid_r)})
+con = db()
+nid_r = con.execute("SELECT id FROM notes WHERE title='R5BobNotiz'").fetchone()["id"]
+bob_id = con.execute("SELECT id FROM users WHERE username='bob'").fetchone()["id"]
+con.close()
+upload(b, {"note_id": str(nid_r), "folder_id": str(fid_r)}, "r5bob.txt")
+con = db()
+fid_file_r = con.execute("SELECT id FROM files WHERE filename='r5bob.txt'").fetchone()["id"]
+con.close()
+a.post(f"/note/{nid_r}", data={"title": "R5BobNotiz", "content": "<p>alice</p>"})
+r = b.get(f"/note/{nid_r}")
+check("Bob vor Entzug: Notiz lesbar", r.status_code == 200)
+a.post(f"/unshare-folder/{fid_r}/{bob_id}", data={})
+check("nach Entzug: Bob GET Notiz -> 404", b.get(f"/note/{nid_r}").status_code == 404)
+check("nach Entzug: Bob POST Notiz -> 404", b.post(f"/note/{nid_r}", data={"title": "x", "content": "y"}).status_code == 404)
+check("nach Entzug: Bob Download Datei -> 404", b.get(f"/download-file/{fid_file_r}").status_code == 404)
+check("nach Entzug: Notiz nicht im Dashboard von Bob", b"R5BobNotiz" not in b.get("/dashboard").data)
+con = db()
+check("nach Entzug: Notiz bleibt in Alice' Ordner", con.execute("SELECT folder_id FROM notes WHERE id=?", (nid_r,)).fetchone()["folder_id"] == fid_r)
+con.close()
+r = a.get(f"/note/{nid_r}")
+check("Alice behaelt Zugriff auf Notiz", r.status_code == 200)
+check("Alice sieht spaeter hinzugefuegte Notiz-Inhalte", b"alice" in r.data)
+
+# Lesemodus: Bob hat nur Leserecht
+fid_ro = int(a.post("/create-folder", data={"name": "R5Lesen"}).headers["Location"].split("folder=")[1])
+a.post("/dashboard", data={"title": "R5Lesen", "content": "<p>nur lesen</p>", "folder_id": str(fid_ro)})
+con = db()
+nid_ro = con.execute("SELECT id FROM notes WHERE title='R5Lesen'").fetchone()["id"]
+con.close()
+a.post(f"/share-folder/{fid_ro}", data={"username": "bob", "permission": "read"})
+r = b.get(f"/note/{nid_ro}")
+check("Lesemodus: contenteditable=false", b'contenteditable="false"' in r.data)
+check("Lesemodus: kein Speichern-Button", b"Speichern" not in r.data)
+r = b.post(f"/note/{nid_ro}", data={"title": "x", "content": "<p>hack</p>"})
+check("Lesemodus: POST -> 403", r.status_code == 403)
+r = a.get(f"/note/{nid_ro}")
+check("Eigentuemer: contenteditable=true", b'contenteditable="true"' in r.data)
+
+# SVG nicht als Bild-Vorschau im Dashboard
+_dash_tpl = (_repo_tpl := Path(__file__).resolve().parent / "templates" / "dashboard.html").read_text(encoding="utf-8")
+check("Dashboard: SVG nicht in Bild-Vorschau-Regex", "svg)$" not in _dash_tpl)
+
+shutil.rmtree(TMP, ignore_errors=True)
+shutil.rmtree(_envtest, ignore_errors=True)
 
 # --- Ergebnis ---
 failed = [n for n, ok in results if not ok]

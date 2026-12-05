@@ -206,12 +206,14 @@ def note_role(db, note_id, user_id):
     row = db.execute("SELECT owner_id, folder_id FROM notes WHERE id = ?", (note_id,)).fetchone()
     if not row:
         return None
-    if row["owner_id"] == user_id:
-        return "owner"
+    # Liegt die Notiz in einem Ordner, entscheidet allein das Ordner-Recht, auch fuer den Autor.
+    # Sonst behielte der Autor nach einem Entzug der Freigabe vollen Zugriff auf die Notiz.
     if row["folder_id"]:
         role = folder_role(db, row["folder_id"], user_id)
-        return "edit" if role == "owner" else role
-    return None
+        if role == "owner":
+            return "owner" if row["owner_id"] == user_id else "edit"
+        return role
+    return "owner" if row["owner_id"] == user_id else None
 
 
 def file_role(db, file_id, user_id):
@@ -220,16 +222,16 @@ def file_role(db, file_id, user_id):
     ).fetchone()
     if not row:
         return None
-    if row["owner_id"] == user_id:
-        return "owner"
     # Haengt die Datei noch an einer existierenden Notiz, gilt deren Recht. Verweist note_id
-    # auf eine geloeschte Notiz, faellt die Pruefung auf den Ordner zurueck.
+    # auf eine geloeschte Notiz, faellt die Pruefung auf den Ordner bzw. den Eigentuemer zurueck.
     if row["note_id"] and db.execute("SELECT 1 FROM notes WHERE id = ?", (row["note_id"],)).fetchone():
         return note_role(db, row["note_id"], user_id)
     if row["folder_id"]:
         role = folder_role(db, row["folder_id"], user_id)
-        return "edit" if role == "owner" else role
-    return None
+        if role == "owner":
+            return "owner" if row["owner_id"] == user_id else "edit"
+        return role
+    return "owner" if row["owner_id"] == user_id else None
 
 
 def can_edit(role) -> bool:
