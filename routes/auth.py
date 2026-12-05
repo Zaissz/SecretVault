@@ -2,6 +2,7 @@ import sqlite3
 from flask import Blueprint, abort, redirect, render_template_string, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 from database import (
+    MAX_PASSWORD_LENGTH,
     clear_login_failures,
     get_db,
     has_any_user,
@@ -254,6 +255,8 @@ def setup():
 
         if len(username_val) < 3:
             error = "Der Benutzername muss mindestens 3 Zeichen lang sein."
+        elif len(password) > MAX_PASSWORD_LENGTH:
+            error = f"Das Passwort darf höchstens {MAX_PASSWORD_LENGTH} Zeichen lang sein."
         elif not password_valid(password):
             error = "Bitte erfülle alle Passwort-Mindestanforderungen."
         elif password != password_confirm:
@@ -336,7 +339,8 @@ def login():
 
         user = get_db().execute("SELECT * FROM users WHERE username = ?", (username_val,)).fetchone()
 
-        if user and check_password_hash(user["password_hash"], password):
+        # Zu lange Eingaben werden nicht gehasht (DoS-Schutz) und zaehlen als Fehlversuch.
+        if user and len(password) <= MAX_PASSWORD_LENGTH and check_password_hash(user["password_hash"], password):
             clear_login_failures(throttle_key)
             session.clear()
             session.permanent = True
@@ -404,6 +408,8 @@ def register():
 
         if len(username_val) < 3:
             error = "Der Benutzername muss mindestens 3 Zeichen lang sein."
+        elif len(password) > MAX_PASSWORD_LENGTH:
+            error = f"Das Passwort darf höchstens {MAX_PASSWORD_LENGTH} Zeichen lang sein."
         elif not password_valid(password):
             error = "Bitte erfülle alle Passwort-Mindestanforderungen."
         elif password != password_confirm:

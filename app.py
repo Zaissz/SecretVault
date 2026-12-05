@@ -18,7 +18,10 @@ app.secret_key = secret
 # Obergrenze fuer Requests (Uploads): Dateigroesse plus Puffer fuer Formulardaten.
 app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + 1024 * 1024
 
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+# X-Forwarded-* nur vertrauen, wenn ein eigener Reverse Proxy davor steht (TRUST_PROXY=1).
+# Sonst koennte jeder Client per X-Forwarded-For die Login-Sperre umgehen.
+if os.environ.get("TRUST_PROXY", "0") == "1":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 use_https = os.environ.get("USE_HTTPS", "0") == "1"
 app.config.update(

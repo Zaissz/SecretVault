@@ -21,7 +21,8 @@ from database import (
 )
 
 # Dateitypen, die im Browser aktiv werden koennen: nie inline ausliefern.
-ACTIVE_CONTENT_EXTS = {".html", ".htm", ".svg", ".xhtml", ".xml", ".js"}
+# Nur diese Typen werden inline angezeigt; alles andere erzwingt Download.
+INLINE_PREVIEW_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf"}
 PREVIEW_CSP = (
     "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
     "object-src 'self'; frame-ancestors 'self'"
@@ -174,12 +175,12 @@ def upload_file():
     folder_id = int(folder_raw) if folder_raw.isdigit() else None
     note_id = int(note_raw) if note_raw.isdigit() else None
     db = get_db()
-    if note_id is not None:
-        if not can_edit(note_role(db, note_id, session["user_id"])):
-            abort(403)
-    elif folder_id is not None:
-        if not can_edit(folder_role(db, folder_id, session["user_id"])):
-            abort(403)
+    # Beide Referenzen werden geprueft, nicht nur eine (sonst kann ein fremder
+    # folder_id mitgesendet werden, wenn ein gueltiges note_id dabei ist).
+    if folder_id is not None and not can_edit(folder_role(db, folder_id, session["user_id"])):
+        abort(403)
+    if note_id is not None and not can_edit(note_role(db, note_id, session["user_id"])):
+        abort(403)
     save_uploaded_file(request.files.get("file"), folder_id, note_id)
     return redirect(url_for("notes.dashboard", folder=folder_id) if folder_id else url_for("notes.dashboard"))
 
@@ -211,14 +212,19 @@ def preview_file(file_id):
     path = FILES_DIR / Path(row["stored_name"]).name
     if not path.is_file():
         abort(404)
-    # Aktive Inhalte (HTML/SVG/JS ...) werden nie inline ausgeliefert -> kein Stored XSS.
-    suffix = Path(row["filename"]).suffix.lower()
-    if suffix in ACTIVE_CONTENT_EXTS:
-        return send_from_directory(
+    # Inline nur fuer Allowlist-Typen (Original- und Speichername). Alles andere
+    # (HTML, SVG, XML, JS, unbekannte Typen) wird als Download ausgeliefert.
+    inline_ok = (
+        Path(row["filename"]).suffix.lower() in INLINE_PREVIEW_EXTS
+        and Path(path.name).suffix.lower() in INLINE_PREVIEW_EXTS
+    )
+    if inline_ok:
+        response = send_from_directory(FILES_DIR, path.name, as_attachment=False)
+        response.headers["Content-Security-Policy"] = PREVIEW_CSP
+    else:
+        response = send_from_directory(
             FILES_DIR, path.name, as_attachment=True, download_name=row["filename"]
         )
-    response = send_from_directory(FILES_DIR, path.name, as_attachment=False)
-    response.headers["Content-Security-Policy"] = PREVIEW_CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 

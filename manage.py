@@ -8,7 +8,7 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from database import get_db, init_db, password_valid
+from database import MAX_PASSWORD_LENGTH, get_db, init_db, password_valid
 
 
 def reset_password(username: str) -> int:
@@ -22,6 +22,9 @@ def reset_password(username: str) -> int:
     pw = getpass.getpass("Neues Passwort: ")
     if getpass.getpass("Passwort wiederholen: ") != pw:
         print("Die Passwoerter stimmen nicht ueberein.", file=sys.stderr)
+        return 1
+    if len(pw) > MAX_PASSWORD_LENGTH:
+        print(f"Passwort ist zu lang (max. {MAX_PASSWORD_LENGTH} Zeichen).", file=sys.stderr)
         return 1
     if not password_valid(pw):
         print(

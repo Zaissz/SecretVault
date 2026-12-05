@@ -1,12 +1,11 @@
-import html
 import re
 import sqlite3
+import threading
 import time
-from collections import defaultdict
 from functools import wraps
-from html.parser import HTMLParser
 from pathlib import Path
 
+import nh3
 from flask import g, redirect, session, url_for
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -19,84 +18,60 @@ FILES_DIR = UPLOAD_ROOT / "files"
 ALLOWED_AVATAR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 ALLOWED_BG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_FILE_BYTES = 25 * 1024 * 1024
+MIN_PASSWORD_LENGTH = 10
+MAX_PASSWORD_LENGTH = 128  # Obergrenze: verhindert uebergrosse Eingaben beim Hashing
 
 # --- HTML-Sanitizer fuer Notizen (Schutz gegen Stored XSS) ---
+# Basis: nh3 (html5ever). Erlaubt wird nur, was hier steht;
+# alles andere wird entfernt. Inline-Styles werden zusaetzlich gegen eine
+# Property-Allowlist und eine Wertsyntax geprueft.
 ALLOWED_TAGS = {
     "p", "br", "b", "strong", "i", "em", "u", "s", "strike",
     "ul", "ol", "li", "h1", "h2", "h3", "div", "span", "font",
 }
-VOID_TAGS = {"br"}
 ALLOWED_ATTRS = {"style", "color", "face", "size"}
 ALLOWED_CSS_PROPS = {
     "color", "background-color", "text-align",
     "font-weight", "font-style", "text-decoration",
 }
+_CSS_DECL_RE = re.compile(r"^\s*([A-Za-z-]+)\s*:\s*([^\s;:<>\"'\\][^;:<>\"'\\]{0,119}?)\s*$")
+_CSS_SAFE_VALUE_RE = re.compile(r"^[#A-Za-z0-9 ,.%()+-]+$")
 
 
-def _sanitize_style(style_val):
-    safe_parts = []
-    for part in style_val.split(";"):
-        if ":" in part:
-            prop, val = part.split(":", 1)
-            prop = prop.strip().lower()
-            val = val.strip()
-            if (
-                prop in ALLOWED_CSS_PROPS
-                and "url(" not in val.lower()
-                and "expression" not in val.lower()
-            ):
-                safe_parts.append(f"{prop}: {html.escape(val, quote=True)}")
-    return "; ".join(safe_parts)
+def _clean_style(value):
+    parts = []
+    for decl in value.split(";"):
+        m = _CSS_DECL_RE.match(decl)
+        if not m:
+            continue
+        prop, val = m.group(1).lower(), m.group(2)
+        if prop not in ALLOWED_CSS_PROPS or not _CSS_SAFE_VALUE_RE.match(val):
+            continue
+        if "url(" in val.lower() or "expression" in val.lower():
+            continue
+        parts.append(f"{prop}: {val}")
+    return "; ".join(parts)
 
 
-class _HTMLSanitizer(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.output = []
-        self.skip_depth = 0
-
-    def handle_starttag(self, tag, attrs):
-        tag = tag.lower()
-        if tag in {"script", "style"}:
-            self.skip_depth += 1
-            return
-        if self.skip_depth > 0 or tag not in ALLOWED_TAGS:
-            return
-        clean_attrs = []
-        for attr, val in attrs:
-            attr = attr.lower()
-            if attr not in ALLOWED_ATTRS or val is None:
-                continue
-            if attr == "style":
-                clean_style = _sanitize_style(val)
-                if clean_style:
-                    clean_attrs.append(f'style="{clean_style}"')
-            else:
-                clean_attrs.append(f'{attr}="{html.escape(val, quote=True)}"')
-        attr_str = (" " + " ".join(clean_attrs)) if clean_attrs else ""
-        self.output.append(f"<{tag}{attr_str}>")
-
-    def handle_endtag(self, tag):
-        tag = tag.lower()
-        if tag in {"script", "style"}:
-            if self.skip_depth > 0:
-                self.skip_depth -= 1
-            return
-        if self.skip_depth == 0 and tag in ALLOWED_TAGS and tag not in VOID_TAGS:
-            self.output.append(f"</{tag}>")
-
-    def handle_data(self, data):
-        if self.skip_depth == 0:
-            self.output.append(html.escape(data))
+def _filter_attribute(tag, attr, value):
+    if value is None:
+        return None
+    if attr == "style":
+        return _clean_style(value) or None
+    return value
 
 
 def sanitize_html(raw_html):
     if not raw_html:
         return ""
-    parser = _HTMLSanitizer()
-    parser.feed(raw_html)
-    parser.close()
-    return "".join(parser.output)
+    return nh3.clean(
+        raw_html,
+        tags=ALLOWED_TAGS,
+        attributes={"*": ALLOWED_ATTRS},
+        attribute_filter=_filter_attribute,
+        clean_content_tags={"script", "style"},
+        link_rel=None,
+    )
 
 
 # --- Datenbank ---
@@ -256,29 +231,51 @@ def can_edit(role) -> bool:
 
 
 # --- Login-Sperre gegen Brute-Force (pro Prozess, Fenster 15 Min, max. 5 Fehlversuche) ---
+# Schluessel ist IP|Benutzername. Die IP kommt ungefiltert von request.remote_addr;
+# X-Forwarded-For wird nur mit TRUST_PROXY=1 (app.py) beruecksichtigt.
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
-_failed_logins = defaultdict(list)
+LOGIN_MAX_TRACKED_KEYS = 10_000
+_failed_logins = {}  # key -> Liste der Fehlzeitpunkte (time.time())
+_login_lock = threading.Lock()
 
 
-def _recent_failures(key):
-    now = time.time()
-    recent = [t for t in _failed_logins.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
-    _failed_logins[key] = recent
+def _prune_expired(now):
+    for key in [k for k, ts in _failed_logins.items() if not ts or now - ts[-1] >= LOGIN_WINDOW_SECONDS]:
+        del _failed_logins[key]
+
+
+def _recent_failures(key, now):
+    """Muss unter _login_lock aufgerufen werden."""
+    recent = [t for t in _failed_logins.get(key, ()) if now - t < LOGIN_WINDOW_SECONDS]
+    if recent:
+        _failed_logins[key] = recent
+    else:
+        _failed_logins.pop(key, None)
     return recent
 
 
 def login_blocked(key) -> bool:
-    return len(_recent_failures(key)) >= LOGIN_MAX_FAILURES
+    with _login_lock:
+        return len(_recent_failures(key, time.time())) >= LOGIN_MAX_FAILURES
 
 
 def record_login_failure(key):
-    _recent_failures(key)
-    _failed_logins[key].append(time.time())
+    now = time.time()
+    with _login_lock:
+        if key not in _failed_logins and len(_failed_logins) >= LOGIN_MAX_TRACKED_KEYS:
+            _prune_expired(now)
+            while len(_failed_logins) >= LOGIN_MAX_TRACKED_KEYS:
+                # Dict behaelt Einfuegereihenfolge: aeltesten Eintrag verwerfen.
+                _failed_logins.pop(next(iter(_failed_logins)))
+        recent = _recent_failures(key, now)
+        recent.append(now)
+        _failed_logins[key] = recent
 
 
 def clear_login_failures(key):
-    _failed_logins.pop(key, None)
+    with _login_lock:
+        _failed_logins.pop(key, None)
 
 
 # --- Auth-Helfer ---
@@ -295,7 +292,7 @@ def login_required(view):
 def password_valid(pw: str) -> bool:
     return all(
         (
-            len(pw) >= 10,
+            MIN_PASSWORD_LENGTH <= len(pw) <= MAX_PASSWORD_LENGTH,
             bool(re.search(r"[A-ZÄÖÜ]", pw)),
             bool(re.search(r"[a-zäöüß]", pw)),
             bool(re.search(r"\d", pw)),

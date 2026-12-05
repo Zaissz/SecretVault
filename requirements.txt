@@ -1,6 +1,7 @@
 flask
 flask-wtf
 werkzeug
+nh3
 waitress
 python-dotenv
 cheroot

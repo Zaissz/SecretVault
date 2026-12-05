@@ -27,9 +27,15 @@ def create_folder():
 @login_required
 def delete_folder(folder_id):
     db = get_db()
-    db.execute("DELETE FROM folders WHERE id = ? AND owner_id = ?", (folder_id, session["user_id"]))
+    owned = db.execute(
+        "SELECT id FROM folders WHERE id = ? AND owner_id = ?", (folder_id, session["user_id"])
+    ).fetchone()
+    if not owned:
+        abort(404)
     db.execute("UPDATE notes SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
     db.execute("UPDATE files SET folder_id = NULL WHERE folder_id = ?", (folder_id,))
+    db.execute("DELETE FROM folder_shares WHERE folder_id = ?", (folder_id,))
+    db.execute("DELETE FROM folders WHERE id = ? AND owner_id = ?", (folder_id, session["user_id"]))
     db.commit()
     return redirect(url_for("notes.dashboard"))
 

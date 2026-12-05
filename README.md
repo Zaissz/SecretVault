@@ -8,7 +8,7 @@
 
 * **Sichere Authentifizierung & Ersteinrichtung**
   * Automatisches `/setup` beim allerersten Start zum Anlegen des Administrator-Accounts (wird danach automatisch gesperrt).
-  * Registrierung, Login und Logout mit Passwort-Komplexitätsprüfung (mind. 10 Zeichen, Groß-/Kleinbuchstaben, Zahl, Sonderzeichen) und `scrypt`/`pbkdf2`-Hashing.
+  * Registrierung, Login und Logout mit Passwort-Komplexitätsprüfung (10–128 Zeichen, Groß-/Kleinbuchstaben, Zahl, Sonderzeichen) und `scrypt`/`pbkdf2`-Hashing.
   * Passwort-Zurücksetzen nur über die Kommandozeile (`manage.py reset-password`), nicht über das Web.
   * Login-Sperre nach 5 Fehlversuchen innerhalb von 15 Minuten (prozessintern, wird beim Neustart zurückgesetzt).
   * Durchgängiger CSRF-Schutz (`Flask-WTF`), `HttpOnly`- und `SameSite=Lax`-Session-Cookies.
@@ -46,7 +46,7 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 | Upload-Limit | Maximal 25 MB pro Anfrage, auch für Avatare und Hintergründe. |
 | Konfiguration | `SECRET_KEY` ist Pflicht. Ohne Wert startet die App nicht. Keine Fallback-Secrets im Code. |
 | Repository | Entfernt: `db.py` (ungenutzter Code mit Default-Zugangsdaten), `config.py` (Netzwerkpfad, Fallback-Secret), Nutzerdaten unter `instance/`. |
-| Passwort-Regeln | Einheitlich mind. 10 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. |
+| Passwort-Regeln | Einheitlich 10–128 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. |
 | HTTPS | Optional direkt über `SSL_CERT`/`SSL_KEY` (cheroot). Standard bleibt HTTP auf `127.0.0.1`. |
 
 **Hinweis:** Die Git-Historie enthält ältere Stände mit Default-Zugangsdaten. Wer diese Geheimnisse einmal im Repo hatte, sollte sie rotieren.
@@ -66,6 +66,7 @@ Secret_Vault/
 ├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Login-Sperre
 ├── manage.py               # Kommandozeilen-Verwaltung (z. B. Passwort-Reset)
 ├── run_waitress.py         # Startskript: Waitress (Standard) oder HTTPS über cheroot
+├── test_security.py        # Sicherheitstests
 ├── test_sv.py              # Testskript
 ├── routes/
 │   ├── auth.py             # /setup, /login, /register, /forgot-password (Hinweis), /logout
@@ -133,6 +134,7 @@ python manage.py reset-password <benutzername>
 | `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft. Aktiviert Secure-Cookies und den HSTS-Header. |
 | `SSL_CERT` | *leer* | Pfad zur Zertifikatsdatei (PEM). Zusammen mit `SSL_KEY` startet der Server mit HTTPS. |
 | `SSL_KEY` | *leer* | Pfad zum privaten Schlüssel (PEM) |
+| `TRUST_PROXY` | `0` | Auf `1` setzen, nur wenn ein eigener Reverse Proxy davor steht. Wertet `X-Forwarded-*` aus. Sonst kann jeder Client per `X-Forwarded-For` die Login-Sperre umgehen. |
 | `HOST` | `127.0.0.1` | Bind-Adresse. Für Zugriff aus dem Netz `0.0.0.0` setzen. |
 | `PORT` | `5000` | Port des Servers |
 
@@ -154,6 +156,7 @@ Der Browser zeigt eine Zertifikatswarnung, weil das Zertifikat nicht von einer �
 
 ## 🧪 Tests
 ```bash
+SECRET_KEY=test-key-123 python test_security.py
 SECRET_KEY=test-key-123 python test_sv.py
 ```
 
@@ -161,6 +164,6 @@ SECRET_KEY=test-key-123 python test_sv.py
 
 ## 🛠️ Tech-Stack
 
-* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, Waitress, cheroot (nur für HTTPS)
+* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, nh3 (HTML-Sanitizer), Waitress, cheroot (nur für HTTPS)
 * **Datenbank:** SQLite (`vault.db`)
 * **Frontend:** HTML5, dynamisches CSS-Theming (CSS Variables & HSL), Vanilla JavaScript
