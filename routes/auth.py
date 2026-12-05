@@ -345,8 +345,11 @@ def login():
 
         # Ueberlange Benutzernamen werden weder als Schluessel gespeichert noch an die Maske
         # zurueckgegeben (sonst waere der Speicher pro Anfrage beliebig gross). Sie zaehlen
-        # nur gegen die IP-Grenze und sind immer ungueltig.
+        # nur gegen die IP-Grenze und sind immer ungueltig. Eine bereits gesperrte IP bricht
+        # sofort ab, ohne einen weiteren Zeitstempel anzuhaengen.
         if len(username_val) > MAX_USERNAME_LENGTH:
+            if login_ip_throttle.is_blocked(ip):
+                return _render_login("Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es erneut.", "")
             login_ip_throttle.record(ip)
             return _render_login("Ungültige Zugangsdaten.", "")
 

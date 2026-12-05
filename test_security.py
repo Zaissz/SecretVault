@@ -2,9 +2,11 @@
 
 Nutzt eine temporaere Datenbank und temporaere Upload-Ordner; das echte vault.db bleibt unberuehrt.
 """
+import atexit
 import io
 import os
 import sys
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -17,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import database  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="sv-test-"))
+atexit.register(shutil.rmtree, TMP, True)  # auch bei Exception im Test
 database.DB_PATH = TMP / "test.db"
 database.UPLOAD_ROOT = TMP / "uploads"
 database.AVATAR_DIR = database.UPLOAD_ROOT / "avatars"
@@ -423,11 +426,11 @@ for k, v in _saved_env.items():
         os.environ[k] = v
 
 # --- Runde 4: .env in app.py, 401 fuer fetch, Ordner aus Notiz, Benutzernamen-Grenzen ---
-import shutil  # noqa: E402
 import subprocess  # noqa: E402
 
 _repo = Path(__file__).resolve().parent
 _envtest = Path(tempfile.mkdtemp(prefix="sv-env-"))
+atexit.register(shutil.rmtree, _envtest, True)  # auch bei Exception im Test
 shutil.copytree(_repo, _envtest / "r", ignore=shutil.ignore_patterns(
     "__pycache__", "instance", "uploads", ".git", "*.db", ".env", "*.sqlite*"))
 _env_base = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
@@ -492,6 +495,12 @@ lg.environ_base["REMOTE_ADDR"] = _long_ip
 _long_name = "L" * 70000
 for _ in range(30):
     lg.post("/login", data={"username": _long_name, "password": PW})
+_ip_entries = len(database.login_ip_throttle._entries.get(_long_ip, ()))
+check("Login: 30 ueberlange Versuche zaehlen gegen IP", _ip_entries == 30)
+for _ in range(5):
+    lg.post("/login", data={"username": _long_name, "password": PW})
+check("Login: gesperrte IP mit ueberlangem Namen haengt keine Zeitstempel an",
+      len(database.login_ip_throttle._entries.get(_long_ip, ())) == _ip_entries)
 check("Login: langer Name legt keinen Pair-Throttle-Eintrag an", len(database.login_pair_throttle._entries) == 0)
 r = lg.post("/login", data={"username": _long_name, "password": PW})
 check("Login: langer Name wird nicht in der Antwort gespiegelt", _long_name.encode() not in r.data)
@@ -543,9 +552,6 @@ check("Eigentuemer: contenteditable=true", b'contenteditable="true"' in r.data)
 # SVG nicht als Bild-Vorschau im Dashboard
 _dash_tpl = (_repo_tpl := Path(__file__).resolve().parent / "templates" / "dashboard.html").read_text(encoding="utf-8")
 check("Dashboard: SVG nicht in Bild-Vorschau-Regex", "svg)$" not in _dash_tpl)
-
-shutil.rmtree(TMP, ignore_errors=True)
-shutil.rmtree(_envtest, ignore_errors=True)
 
 # --- Ergebnis ---
 failed = [n for n, ok in results if not ok]
