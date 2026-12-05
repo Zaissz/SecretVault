@@ -1,70 +1,75 @@
 # 🔐 SecretVault
 
-**SecretVault** ist eine moderne, selbst gehostete Web-Anwendung für verschlüsselt geschützte Notizen, Ordnerverwaltung und Datei-Uploads – gestaltet in einem modernen Stil mit dynamischem Dark/Light-Theme und anpassbaren Akzent- und Pastellfarben.
+**SecretVault** ist eine selbst gehostete Web-Anwendung für Notizen, Ordner und Datei-Uploads. Sie läuft als Flask-App mit SQLite, hat ein Dark/Light-Theme mit anpassbaren Akzent- und Pastellfarben und einen Explorer-artigen Dashboard-Aufbau.
 
 ---
 
 ## ✨ Features
 
-* **Sichere Authentifizierung & Ersteinrichtung**
-  * Automatisches `/setup` beim allerersten Start zum Anlegen des Administrator-Accounts (wird danach automatisch gesperrt).
-  * Registrierung, Login und Logout mit Passwort-Komplexitätsprüfung (10–128 Zeichen, Groß-/Kleinbuchstaben, Zahl, Sonderzeichen) und `scrypt`/`pbkdf2`-Hashing.
-  * Passwort-Zurücksetzen nur über die Kommandozeile (`manage.py reset-password`), nicht über das Web.
-  * Login-Sperre nach 5 Fehlversuchen innerhalb von 15 Minuten pro IP und Benutzername, zusätzlich 30 Fehlversuche pro IP (prozessintern, thread-sicher, Speicher begrenzt; wird beim Neustart zurückgesetzt).
-  * Registrierung pro IP auf 5 Konten pro Stunde begrenzt; sie lässt sich mit `ALLOW_REGISTRATION=0` ganz abschalten.
-  * Durchgängiger CSRF-Schutz (`Flask-WTF`), `HttpOnly`- und `SameSite=Lax`-Session-Cookies.
-* **Ordner- & Berechtigungssystem**
-  * Eigene Ordner anlegen, farblich einfärben und mit Emojis/Icons versehen.
-  * Ordner mit anderen Benutzern teilen – wahlweise mit **Nur-Einsicht (`read`)** oder **vollem Schreibzugriff (`edit`)**.
-  * Zugriff auf Notizen, Dateien und Ordner wird serverseitig geprüft (Besitzer bzw. Freigabe).
-* **Notizen & Vollbild-Dokument-Editor**
-  * Detail- und Kachelansicht im Dashboard inklusive Live-Suchfilter und rechter Schnellvorschau.
-  * Vollbild-Editor mit Formatierungsleiste (Überschriften, Fett/Kursiv/Unterstrichen/Durchgestrichen, Listen, Ausrichtung, Text- & Hervorhebungsfarben, Rückgängig/Wiederholen), Größenumschalter (`Kompakt`, `Breit`, `Vollbild`) und Live-Wort-/Zeichenzähler.
-  * Notiz-Inhalte werden beim Speichern serverseitig mit `nh3` bereinigt (Allowlist für Tags, Attribute und Inline-Style-Eigenschaften).
-* **Datei-Management & Vorschau**
-  * Dateien direkt an Notizen anhängen oder in Ordner hochladen (bis 25 MB).
-  * Integrierte Direktvorschau für Bilder (PNG, JPG, GIF, WebP) und PDFs sowie Download-Funktion.
-  * Inline-Vorschau nur für diese Allowlist-Typen, mit strenger Content-Security-Policy und `nosniff`. Alle anderen Dateien (u. a. HTML, SVG, XML, JS, Text/Code) werden nur als Download ausgeliefert.
-* **Personalisierbares UI & Theming**
-  * **Dark Mode** und **Light Mode**.
-  * Frei einstellbarer **HSL-Farbton**, **Sättigung** und **Helligkeit / Pastell-Regler** inklusive Schnell-Presets.
-  * Eigenes Profilbild sowie individuelles Hintergrundbild mit einstellbarem **Blur-Effekt**.
+* **Authentifizierung & Ersteinrichtung**
+  * Beim allerersten Start erscheint `/setup` zum Anlegen des Admin-Kontos. Danach ist es gesperrt.
+  * Registrierung, Login und Logout. Benutzernamen: 3–64 Zeichen, führende und folgende Leerzeichen werden entfernt.
+  * Passwörter: 10–128 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. Hashing über Werkzeug (`scrypt`/`pbkdf2`).
+  * Passwort-Reset nur per Kommandozeile (`manage.py reset-password`), nicht über das Web.
+  * Login-Sperre: 5 Fehlversuche pro IP und Benutzername in 15 Minuten, zusätzlich 30 pro IP.
+  * Registrierung: 5 Kontoanlagen pro IP und Stunde. `ALLOW_REGISTRATION=0` schaltet `/register` ab.
+  * CSRF-Schutz über `Flask-WTF`, Session-Cookies mit `HttpOnly` und `SameSite=Lax`.
+* **Ordner & Freigaben**
+  * Eigene Ordner anlegen, farblich einfärben, mit Emoji/Icon versehen.
+  * Ordner mit anderen Benutzern teilen, wahlweise **nur lesen (`read`)** oder **bearbeiten (`edit`)**.
+  * Notizen und Dateien in einem fremden Ordner folgen dem Ordnerrecht des Empfängers. Wird die Freigabe entzogen, verliert der Empfänger den Zugriff auf alles im Ordner, auch auf Notizen und Dateien, die er selbst dort angelegt hat. Der Eigentümer behält immer Zugriff.
+* **Notizen & Vollbild-Editor**
+  * Detail- und Kachelansicht im Dashboard mit Live-Suche und Schnellvorschau.
+  * Vollbild-Editor mit Formatierungsleiste (Überschriften, Fett/Kursiv/Unterstrichen/Durchgestrichen, Listen, Ausrichtung, Text- und Hervorhebungsfarben, Rückgängig/Wiederholen), Größenumschalter (`Kompakt`, `Breit`, `Vollbild`) und Wort-/Zeichenzähler.
+  * Nur-Lese-Zugriff: Der Editor wird ohne Werkzeugleiste und Speichern-Button angezeigt, der Titel ist gesperrt. Ein POST wird trotzdem mit 403 abgelehnt.
+  * Notiz-Inhalte werden beim Speichern serverseitig mit `nh3` bereinigt (Allowlist für Tags, Attribute und Inline-Styles).
+* **Dateien & Vorschau**
+  * Dateien an Notizen anhängen oder in Ordner hochladen, bis 25 MB pro Anfrage.
+  * Inline-Vorschau nur für PNG, JPG, GIF, WebP und PDF, mit strenger Content-Security-Policy und `nosniff`.
+  * Alle anderen Dateitypen (u. a. HTML, SVG, XML, JS, Text/Code) werden nur als Download ausgeliefert.
+* **Theming**
+  * Dark Mode und Light Mode, frei einstellbarer HSL-Farbton, Sättigung und Helligkeit/Pastell, Schnell-Presets.
+  * Eigenes Profilbild und Hintergrundbild mit einstellbarem Blur.
 
 ---
 
 ## 🛡️ Sicherheit
 
-Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderungen:
-
-| Bereich | Änderung |
+| Bereich | Umsetzung |
 | :--- | :--- |
-| Passwort-Reset | Kein Reset mehr über `/forgot-password`. Nur noch per CLI durch den Betreiber. |
-| Zugriffskontrolle | Notizen, Dateien und Ordner (inkl. `dashboard?folder=`) werden auf Besitz bzw. Freigabe geprüft (behebt IDOR). Ordner löschen ist nur dem Besitzer erlaubt; Freigaben werden mitgelöscht, Notizen und Dateien bleiben erhalten. Beim Löschen einer Notiz bleiben ihre Anhänge im Ordner erreichbar. |
-| Upload-Zuordnung | Beim Hochladen werden `note_id` und `folder_id` beide geprüft, nicht nur eine. |
-| Stored XSS | Notiz-Inhalte werden beim Speichern mit `nh3` bereinigt (keine Skripte, Event-Handler, `javascript:`-Links, `url()` oder `expression()` in Styles). |
-| Datei-Vorschau | Inline nur für Bilder und PDF (Allowlist), sonst Download. Strenge CSP und `X-Content-Type-Options: nosniff`. |
-| Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global gesetzt. HSTS bei `USE_HTTPS=1`. |
-| Login-Schutz | Sperre nach 5 Fehlversuchen pro IP und Benutzername in 15 Minuten, dazu 30 pro IP. Gesperrte Einträge werden nie verdrängt. Ist der Speicher voll und alles gesperrt, gelten neue Schlüssel als nicht gesperrt (fail-open). `X-Forwarded-For` wird nur mit `TRUST_PROXY=1` ausgewertet. |
+| Passwort-Reset | Kein Reset über das Web. Nur per CLI durch den Betreiber. |
+| Zugriffskontrolle | Notizen, Dateien und Ordner (inkl. `dashboard?folder=`) werden bei jedem Zugriff auf Besitz bzw. Freigabe geprüft. Dateien in einer Notiz folgen der Notiz, Dateien in einem Ordner dem Ordner. |
+| Ordner-Entzug | Nach `unshare-folder` verliert der Empfänger den Zugriff auf Notizen und Dateien im Ordner, auch auf die selbst angelegten. Die Startseite zeigt diese Inhalte nicht mehr. Der Eigentümer behält Zugriff. |
+| Ordner löschen | Nur der Eigentümer. Freigaben werden mitgelöscht, Notizen und Dateien bleiben erhalten, ohne Ordner. |
+| Upload-Zuordnung | `note_id` und `folder_id` werden beide geprüft. Ohne Ordner übernimmt die Datei den Ordner der Notiz. Passen beide nicht zusammen, gibt es 400. |
+| Stored XSS | Notiz-Inhalte werden mit `nh3` bereinigt (keine Skripte, Event-Handler, `javascript:`-Links, `url()` oder `expression()`). |
+| Datei-Vorschau | Inline nur für Bilder und PDF (Allowlist), sonst Download. Strenge CSP und `X-Content-Type-Options: nosniff`. SVG gilt als nicht inline-fähig. |
+| Login-Schutz | Sperre nach 5 Fehlversuchen pro IP und Benutzername in 15 Minuten, zusätzlich 30 pro IP. Gesperrte Einträge werden nie verdrängt. Überlange Benutzernamen (über 64 Zeichen) werden nicht gespeichert und nicht zurückgegeben. Sie zählen nur gegen die IP-Grenze. Eine bereits gesperrte IP bekommt sofort die Sperrmeldung. |
+| Fetch ohne Session | Anfragen aus JavaScript ohne Session erhalten 401 statt einer Weiterleitung zum Login. |
+| Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global. HSTS bei HTTPS. |
 | Registrierungs-Limit | 5 Kontoanlagen pro IP und Stunde. `ALLOW_REGISTRATION=0` schaltet `/register` ab (404). |
 | Sessions | Jede Session trägt die Session-Version des Kontos. `manage.py reset-password` erhöht sie, alte Sessions sind danach ungültig. |
-| Logout | Nur noch `POST` mit CSRF-Token. Ein `GET /logout` (etwa aus einer fremden Seite) meldet nicht mehr ab. |
+| Logout | Nur `POST` mit CSRF-Token. Ein `GET /logout` von einer fremden Seite meldet nicht ab. |
 | Ordner-Stil | `color` nur als `#RRGGBB`, `icon` als Text bis 32 Bytes ohne Steuerzeichen. Sonst HTTP 400. |
-| Passwort-Länge | Maximal 128 Zeichen bei Setup, Registrierung, Login und CLI-Reset. |
+| Eingabelängen | Passwort maximal 128 Zeichen (Setup, Registrierung, Login, CLI). Benutzername maximal 64 Zeichen (Setup, Registrierung, Login, CLI). |
 | Upload-Limit | Maximal 25 MB pro Anfrage, auch für Avatare und Hintergründe. |
 | Konfiguration | `SECRET_KEY` ist Pflicht. Ohne Wert startet die App nicht. Keine Fallback-Secrets im Code. |
+| `.env` | `app.py`, `manage.py` und `run_waitress.py` laden eine `.env` neben `app.py`. Eine gesetzte Umgebungsvariable hat Vorrang. |
+| Abhängigkeiten | `requirements.txt` ist auf getestete Versionen gepinnt. |
 | Repository | Entfernt: `db.py` (ungenutzter Code mit Default-Zugangsdaten), `config.py` (Netzwerkpfad, Fallback-Secret), Nutzerdaten unter `instance/`. |
-| Passwort-Regeln | Einheitlich 10–128 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. |
-| HTTPS | Optional direkt über `SSL_CERT`/`SSL_KEY` (cheroot). Gesetztes Zertifikat aktiviert Secure-Cookies und HSTS automatisch, `USE_HTTPS=1` ist dann nicht nötig. Standard bleibt HTTP auf `127.0.0.1`. |
+| HTTPS | Optional über `SSL_CERT`/`SSL_KEY` (cheroot). Gesetztes Zertifikat aktiviert Secure-Cookies und HSTS automatisch. Standard bleibt HTTP auf `127.0.0.1`. |
 
 **Hinweis:** Die Git-Historie enthält ältere Stände mit Default-Zugangsdaten. Wer diese Geheimnisse einmal im Repo hatte, sollte sie rotieren.
 
 **Bekannte Einschränkungen:**
-* Die Login- und Registrierungs-Sperre wirkt nur innerhalb eines Prozesses. Bei mehreren Workern oder Neustarts wird sie nicht geteilt bzw. zurückgesetzt.
-* Es gibt kein Kontingent pro Benutzer für Speicherplatz. Ein angemeldetes Konto kann bis zum Upload-Limit pro Anfrage viele Dateien hochladen. Bei offener Registrierung sollte `ALLOW_REGISTRATION=0` gesetzt werden.
-* Nach dem Update werden bestehende Sessions einmal abgemeldet (die Session-Version fehlt in alten Cookies).
-* Passwörter mit mehr als 128 Zeichen, die vor dieser Änderung gesetzt wurden, funktionieren nicht mehr. Sie müssen per `manage.py reset-password` neu gesetzt werden.
-* Das Setup (`/setup`) läuft nur ohne Benutzer und wurde nicht separat getestet; es nutzt dieselbe Passwortprüfung wie die Registrierung.
+* Login- und Registrierungs-Sperre wirken nur innerhalb eines Prozesses. Bei mehreren Workern oder einem Neustart werden sie nicht geteilt bzw. zurückgesetzt.
+* Der Throttle ist fail-open: Ist der Speicher voll und alles gesperrt, gelten neue Schlüssel als nicht gesperrt.
+* Ein Login-Request mit überlangem Benutzernamen wird vollständig eingelesen, bevor er abgelehnt wird (bis zur Upload-Obergrenze von rund 26 MB). Gespeichert wird dabei nichts.
+* Es gibt kein Speicherkontingent pro Benutzer. Ein angemeldetes Konto kann viele Dateien bis zum Limit pro Anfrage hochladen. Bei offener Registrierung `ALLOW_REGISTRATION=0` setzen.
+* Passwörter mit mehr als 128 Zeichen, die vor dieser Version gesetzt wurden, funktionieren nicht mehr. Sie müssen per `manage.py reset-password` neu gesetzt werden.
+* Nach dem Update werden bestehende Sessions einmal abgemeldet.
 * Avatare und Hintergründe (`/avatar/`, `/bg-image/`) sind für jeden eingeloggten Benutzer lesbar.
+* Das Nur-Lese-Verhalten des Editors ist serverseitig getestet, nicht in einem Browser.
 
 ---
 
@@ -72,19 +77,20 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 
 ```text
 SecretVault/
-├── app.py                  # Flask-App, Konfiguration, CSRF-Schutz, Security-Header & Blueprint-Registrierung
-├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Rate-Limits (Throttle), Session-Prüfung
-├── manage.py               # Kommandozeilen-Verwaltung (Konto anlegen, Passwort-Reset)
-├── run_waitress.py         # Startskript: Waitress (Standard) oder HTTPS über cheroot
-├── test_security.py        # Sicherheitstests
-├── test_sv.py              # Testskript
+├── app.py                  # Flask-App, .env-Laden, Konfiguration, CSRF, Security-Header, Blueprints
+├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Throttle, Rechteprüfung
+├── manage.py               # Kommandozeile: Konto anlegen, Passwort-Reset
+├── run_waitress.py         # Startskript: Waitress (HTTP) oder HTTPS über cheroot
+├── requirements.txt        # Abhängigkeiten, gepinnt
+├── test_security.py        # Sicherheitstests (läuft ohne externe Dateien)
 ├── routes/
 │   ├── auth.py             # /setup, /login, /register, /forgot-password (Hinweis), /logout (POST)
-│   ├── files.py            # Profil, Avatar, Hintergrundbild/Blur, Datei-Uploads & -Vorschau
-│   └── notes.py            # Dashboard, Ordner-Sharing, Notizen & Vollbild-Editor
+│   ├── files.py            # Profil, Avatar, Hintergrund/Blur, Datei-Upload und -Vorschau
+│   └── notes.py            # Dashboard, Ordner und Freigaben, Notizen und Editor
 ├── templates/
-│   └── dashboard.html      # Hauptoberfläche im Explorer-Stil (einziges gerendertes Template; Auth-Seiten liegen als Strings in routes/)
-└── uploads/                # Lokale Uploads (Avatare, Hintergründe, Dateien – nicht im Repo)
+│   └── dashboard.html      # Hauptoberfläche (einziges gerendertes Template; Auth-Seiten liegen als Strings in routes/)
+├── instance/               # Laufzeitdaten (nicht im Repo)
+└── uploads/                # Avatare, Hintergründe, Dateien (nicht im Repo)
 ```
 
 ---
@@ -97,7 +103,7 @@ git clone https://github.com/Zaissz/SecretVault.git
 cd SecretVault
 ```
 
-### 2. Virtuelle Umgebung einrichten & Abhängigkeiten installieren
+### 2. Virtuelle Umgebung und Abhängigkeiten
 ```bash
 python -m venv .venv
 # Windows (PowerShell):
@@ -109,15 +115,13 @@ pip install -r requirements.txt
 ```
 
 ### 3. SECRET_KEY setzen (Pflicht)
-Ohne `SECRET_KEY` startet die Anwendung nicht. Ein langer, zufälliger Wert reicht:
+Ohne `SECRET_KEY` startet die Anwendung nicht. Ein langer, zufälliger Wert reicht. Am einfachsten in einer `.env` neben `app.py` ablegen:
 ```bash
-# Linux / macOS:
-export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-# Windows (PowerShell):
-$env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"
+echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(48))')" > .env
 ```
+Alternativ als Umgebungsvariable setzen. Die `.env` steht in `.gitignore` und wird nie committet.
 
-### 4. Anwendung starten
+### 4. Starten
 Über **Waitress** (Standard, HTTP):
 ```bash
 python run_waitress.py
@@ -127,12 +131,12 @@ Oder direkt über Flask:
 python app.py
 ```
 
-Danach im Browser **`http://127.0.0.1:5000`** öffnen. Beim ersten Aufruf erscheint automatisch die Ersteinrichtung zum Anlegen des Admin-Kontos.
+Dann **`http://127.0.0.1:5000`** öffnen. Beim ersten Aufruf erscheint die Ersteinrichtung für das Admin-Konto.
 
 ### Konten verwalten
 ```bash
-python manage.py create-user <benutzername>     # legt ein Konto an (Passwort wird abgefragt)
-python manage.py reset-password <benutzername>
+python manage.py create-user <benutzername>     # Konto anlegen, Passwort wird abgefragt
+python manage.py reset-password <benutzername>  # Passwort neu setzen, alte Sessions werden ungültig
 ```
 
 ---
@@ -141,14 +145,15 @@ python manage.py reset-password <benutzername>
 
 | Variable | Standard | Beschreibung |
 | :--- | :--- | :--- |
-| `SECRET_KEY` | *keiner (Pflicht)* | Geheimer Schlüssel für Flask-Sessions. Muss gesetzt sein, sonst startet die App nicht. |
-| `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft (z. B. hinter einem Reverse Proxy). Aktiviert Secure-Cookies und den HSTS-Header. Mit gesetztem `SSL_CERT` und `SSL_KEY` ist das automatisch aktiv. |
+| `SECRET_KEY` | *keiner (Pflicht)* | Geheimer Schlüssel für Sessions. Ohne Wert startet die App nicht. |
+| `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft (z. B. hinter einem Reverse Proxy). Aktiviert Secure-Cookies und HSTS. Mit `SSL_CERT` und `SSL_KEY` automatisch aktiv. |
 | `SSL_CERT` | *leer* | Pfad zur Zertifikatsdatei (PEM). Zusammen mit `SSL_KEY` startet der Server mit HTTPS. |
-| `SSL_KEY` | *leer* | Pfad zum privaten Schlüssel (PEM) |
-| `ALLOW_REGISTRATION` | `1` | Auf `0` setzen, um die Selbstregistrierung abzuschalten. Konten werden dann nur über die Kommandozeile angelegt. |
-| `TRUST_PROXY` | `0` | Auf `1` setzen, nur wenn ein eigener Reverse Proxy davor steht. Wertet `X-Forwarded-*` aus. Sonst kann jeder Client per `X-Forwarded-For` die Login-Sperre umgehen. |
+| `SSL_KEY` | *leer* | Pfad zum privaten Schlüssel (PEM). |
+| `ALLOW_REGISTRATION` | `1` | Auf `0` setzen, um die Selbstregistrierung abzuschalten. Konten werden dann nur per CLI angelegt. |
+| `TRUST_PROXY` | `0` | Auf `1` setzen, nur mit eigenem Reverse Proxy davor. Wertet `X-Forwarded-*` aus. Sonst kann jeder Client per `X-Forwarded-For` die Login-Sperre umgehen. |
 | `HOST` | `127.0.0.1` | Bind-Adresse. Für Zugriff aus dem Netz `0.0.0.0` setzen. |
-| `PORT` | `5000` | Port des Servers |
+| `PORT` | `5000` | Port des Servers. |
+| `WAITRESS_THREADS` | `4` | Anzahl Threads für Waitress bzw. cheroot. |
 
 ### HTTPS mit selbstsigniertem Zertifikat (Heimnetz/Test)
 
@@ -158,24 +163,25 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
   -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
   -keyout certs/key.pem -out certs/cert.pem
 
-export SSL_CERT=certs/cert.pem SSL_KEY=certs/key.pem USE_HTTPS=1
+export SSL_CERT=certs/cert.pem SSL_KEY=certs/key.pem
 python run_waitress.py     # läuft dann auf https://127.0.0.1:5000
 ```
 
-Der Browser zeigt eine Zertifikatswarnung, weil das Zertifikat nicht von einer öffentlichen CA stammt. Für den Produktivbetrieb mit öffentlicher Domain ein echtes Zertifikat verwenden (z. B. Let's Encrypt über Caddy oder nginx als Reverse-Proxy). Dann `run_waitress.py` ohne `SSL_CERT`/`SSL_KEY` starten und `USE_HTTPS=1` setzen.
+Der Browser zeigt eine Zertifikatswarnung, weil das Zertifikat nicht von einer öffentlichen CA stammt. Für den Produktivbetrieb eine öffentliche Domain mit echtem Zertifikat verwenden, z. B. Let's Encrypt über Caddy oder nginx als Reverse Proxy. Dann `run_waitress.py` ohne `SSL_CERT`/`SSL_KEY` starten und `USE_HTTPS=1` setzen.
 
 ---
 
 ## 🧪 Tests
 ```bash
 SECRET_KEY=test-key-123 python test_security.py
-SECRET_KEY=test-key-123 python test_sv.py
 ```
+
+Der Test legt eine temporäre Datenbank und temporäre Upload-Ordner an und räumt sie auch bei Fehlern auf. Das echte `vault.db` bleibt unberührt. Er prüft u. a. Zugriffsrechte, Ordner-Entzug, Nur-Lese-Editor, Login-Sperren, `.env`-Laden in `app.py` und `manage.py` sowie die HTTPS-Konfiguration.
 
 ---
 
 ## 🛠️ Tech-Stack
 
-* **Backend:** Python 3, Flask, Flask-WTF, Werkzeug, nh3 (HTML-Sanitizer), Waitress, cheroot (nur für HTTPS)
+* **Backend:** Python 3, Flask 3.1, Flask-WTF, Werkzeug, nh3 (HTML-Sanitizer), python-dotenv, Waitress, cheroot (nur für HTTPS)
 * **Datenbank:** SQLite (`vault.db`)
-* **Frontend:** HTML5, dynamisches CSS-Theming (CSS Variables & HSL), Vanilla JavaScript
+* **Frontend:** HTML5, CSS-Theming über Variablen und HSL, Vanilla JavaScript
