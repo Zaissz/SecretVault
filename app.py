@@ -1,9 +1,10 @@
 import os
+from markupsafe import Markup
 from flask import Flask, redirect, render_template_string, request, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from database import MAX_FILE_BYTES, close_db, has_any_user, init_db
+from database import MAX_FILE_BYTES, close_db, has_any_user, init_db, sanitize_html
 from routes.auth import auth_bp
 from routes.files import files_bp
 from routes.notes import notes_bp
@@ -23,7 +24,14 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + 1024 * 1024
 if os.environ.get("TRUST_PROXY", "0") == "1":
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-use_https = os.environ.get("USE_HTTPS", "0") == "1"
+def https_enabled() -> bool:
+    """HTTPS gilt als aktiv, wenn USE_HTTPS=1 gesetzt ist oder ein Zertifikat (SSL_CERT und SSL_KEY) konfiguriert ist."""
+    return os.environ.get("USE_HTTPS", "0") == "1" or bool(
+        os.environ.get("SSL_CERT") and os.environ.get("SSL_KEY")
+    )
+
+
+use_https = https_enabled()
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -32,6 +40,13 @@ app.config.update(
 )
 
 csrf = CSRFProtect(app)
+
+
+@app.template_filter("sanitize")
+def sanitize_filter(value):
+    """Ersetzt `| safe`: Notizinhalt wird vor der Ausgabe immer durch den Sanitizer geleitet (auch Altbestand)."""
+    return Markup(sanitize_html(value or ""))
+
 app.teardown_appcontext(close_db)
 
 

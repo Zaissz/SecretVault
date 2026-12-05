@@ -984,7 +984,7 @@
     <button type="button" class="theme-mini-btn" id="preset-vivid-btn" style="flex: 1;">⚡ Kräftig</button>
     <button type="button" class="btn-secondary" id="reset-accent-btn" style="margin-top: 0; flex: 1;">↺ Standard</button>
 </div>
-                            </button>
+                            </div>
                             <div class="menu-section" id="menu-bg-section">
                                 <form method="POST" action="/update-background" enctype="multipart/form-data">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -1100,7 +1100,7 @@
                                     <div class="note-date-col">
                                         {{ note[5] }}
                                     </div>
-                                    <div class="note-preview">{{ note[2] | safe }}</div>
+                                    <div class="note-preview">{{ note[2] | sanitize }}</div>
 
                                     {% if attached_files %}
                                         <div class="note-attachments" onclick="event.stopPropagation();">
@@ -1596,11 +1596,20 @@ const hueSlider = document.getElementById("hue-slider");
                 formData.append("title", previewTitle.value);
                 formData.append("content", miniEditor.innerHTML);
 
-                await fetch(`/note/${currentNoteId}`, {
-                    method: "POST",
-                    headers: { "X-CSRF-Token": "{{ csrf_token }}" },
-                    body: formData
-                });
+                let res = null;
+                try {
+                    res = await fetch(`/note/${currentNoteId}`, {
+                        method: "POST",
+                        headers: { "X-CSRF-Token": "{{ csrf_token }}" },
+                        body: formData
+                    });
+                } catch (err) {
+                    res = null;
+                }
+                if (!res || !res.ok) {
+                    previewStatus.textContent = "✕ Speichern fehlgeschlagen";
+                    return;
+                }
                 if (currentNoteCard) {
                     currentNoteCard.querySelector(".note-title").textContent = previewTitle.value;
                     currentNoteCard.querySelector(".note-preview").innerHTML = miniEditor.innerHTML;
@@ -1852,8 +1861,8 @@ const hueSlider = document.getElementById("hue-slider");
         if (openFolderUploadBtn) {
             openFolderUploadBtn.addEventListener("click", () => {
                 openUploadForFolder(
-                    "{{ active_folder or '' }}",
-                    "{{ (active_folder_name or '') | e }}"
+                    {{ (active_folder or '') | string | tojson }},
+                    {{ (active_folder_name or '') | tojson }}
                 );
             });
         }
@@ -1933,7 +1942,12 @@ const rightFilePanel = document.getElementById("file-preview-panel");
 
                 const previewUrl = `/preview-file/${fileId}`;
                 if (/\.(png|jpe?g|gif|webp|svg)$/i.test(fileName)) {
-                    rightFileBody.innerHTML = `<img src="${previewUrl}" alt="${fileName}" class="file-preview-img" style="max-height: 68vh;">`;
+                    const img = document.createElement("img");
+                    img.src = previewUrl;
+                    img.alt = fileName;
+                    img.className = "file-preview-img";
+                    img.style.maxHeight = "68vh";
+                    rightFileBody.replaceChildren(img);
                 } else if (/\.pdf$/i.test(fileName)) {
                     rightFileBody.innerHTML = `<iframe src="${previewUrl}" class="file-preview-pdf" style="height: 70vh;"></iframe>`;
                 } else if (/\.(txt|md|py|json|csv|log|js|html|css|xml|yml|yaml|ini)$/i.test(fileName)) {

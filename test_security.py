@@ -7,6 +7,7 @@ import os
 import sys
 import sqlite3
 import tempfile
+import time
 from pathlib import Path
 
 os.environ.setdefault("SECRET_KEY", "test-key-123")
@@ -200,7 +201,7 @@ for i in range(50):
     for _ in range(5):
         t.record(f"full{i}")
 t.record("neu")
-check("Throttle: alles gesperrt -> neuer Schluessel nicht gespeichert", not t.is_blocked("neu") and len(t) == 50)
+check("Throttle: alles gesperrt -> neuer Schluessel nicht gespeichert (fail-open)", not t.is_blocked("neu") and len(t) == 50)
 
 t = Throttle(900, 5, max_keys=10)
 t.record("x")
@@ -350,6 +351,76 @@ con.row_factory = sqlite3.Row
 uid_b = con.execute("SELECT id FROM users WHERE username='bob'").fetchone()["id"]
 check("file_role: verwaiste note_id faellt auf Ordner zurueck", database.file_role(con, fileid_c, uid_b) == "read")
 con.close()
+
+# --- Runde 3: Ordnername in JS, Upload-Konsistenz, Throttle-Verdraengung, Filter, create-user, HTTPS ---
+TPL = (Path(__file__).resolve().parent / "templates" / "dashboard.html").read_text(encoding="utf-8")
+check("Template: kein | safe mehr", "| safe" not in TPL)
+check("Template: Ordnername als JSON statt HTML-escaped", '"{{ (active_folder_name' not in TPL and "tojson }}" in TPL)
+check("Template: Bild-Vorschau ohne innerHTML-Interpolation", 'alt="${fileName}"' not in TPL)
+
+fid_x = int(a.post("/create-folder", data={"name": 'Ende"</script><script>alert(7)</script>'}).headers["Location"].split("folder=")[1])
+r = a.get(f"/dashboard?folder={fid_x}")
+check("Dashboard mit boesem Ordnernamen: 200", r.status_code == 200)
+check("Ordnername bricht JS-String nicht aus", b"</script><script>alert(7)" not in r.data)
+
+fid_m = int(a.post("/create-folder", data={"name": "MismatchOrdner"}).headers["Location"].split("folder=")[1])
+r = upload(a, {"note_id": str(nid_a2), "folder_id": str(fid_m)}, "mismatch.txt")
+check("upload: Notiz aus anderem Ordner -> 400", r.status_code == 400)
+con = db()
+check("upload: Datei bei Ordner-Mismatch nicht gespeichert", con.execute("SELECT COUNT(*) FROM files WHERE filename='mismatch.txt'").fetchone()[0] == 0)
+con.close()
+a.post("/dashboard", data={"title": "InMismatch", "content": "<p>x</p>", "folder_id": str(fid_m)})
+con = db()
+nid_m = con.execute("SELECT id FROM notes WHERE title='InMismatch'").fetchone()["id"]
+con.close()
+r = upload(a, {"note_id": str(nid_m), "folder_id": str(fid_m)}, "match.txt")
+check("upload: Notiz im selben Ordner -> Redirect", r.status_code == 302)
+
+# Throttle: teilweise abgelaufene Eintraege zaehlen nur gueltige Zeitpunkte
+t = Throttle(100, 5, max_keys=10)
+now_ = time.time()
+t._entries = {f"p{i}": [now_ - 200] * 4 + [now_ - 1] for i in range(10)}
+t.record("neu2")
+check("Throttle: teilweise abgelaufene Schluessel werden verdraengt", "neu2" in t._entries and len(t) <= 10)
+
+# Jinja-Filter sanitize
+rendered = app.jinja_env.from_string("{{ x | sanitize }}").render(x="<p>ok</p><script>alert(1)</script>")
+check("Filter sanitize: Script entfernt, Inhalt bleibt", "<p>ok</p>" in rendered and "<script" not in rendered)
+
+# create-user: Konto anlegen, bestehende Sessions bleiben gueltig
+old_getpass = manage.getpass.getpass
+manage.getpass.getpass = lambda prompt="": PW
+try:
+    with appmod.app.app_context():
+        rc_new = manage.create_user("neuuser1")
+        rc_dup = manage.create_user("alice")
+    manage.getpass.getpass = lambda prompt="": "kurz"
+    with appmod.app.app_context():
+        rc_weak = manage.create_user("neuuser2")
+finally:
+    manage.getpass.getpass = old_getpass
+check("create-user: Konto angelegt", rc_new == 0)
+check("create-user: Login mit neuem Konto", client().post("/login", data={"username": "neuuser1", "password": PW}).status_code == 302)
+check("create-user: vorhandener Name abgelehnt", rc_dup == 1)
+check("create-user: schwaches Passwort -> kein Konto", rc_weak == 1)
+check("create-user: Session von alice bleibt gueltig", a.get("/dashboard").status_code == 200)
+
+# HTTPS-Erkennung
+_https_keys = ("USE_HTTPS", "SSL_CERT", "SSL_KEY")
+_saved_env = {k: os.environ.pop(k, None) for k in _https_keys}
+check("HTTPS: ohne Einstellung aus", appmod.https_enabled() is False)
+os.environ["SSL_CERT"] = "/x/cert.pem"
+os.environ["SSL_KEY"] = "/x/key.pem"
+check("HTTPS: SSL_CERT und SSL_KEY -> an", appmod.https_enabled() is True)
+os.environ.pop("SSL_KEY")
+check("HTTPS: nur SSL_CERT -> aus", appmod.https_enabled() is False)
+os.environ["USE_HTTPS"] = "1"
+check("HTTPS: USE_HTTPS=1 -> an", appmod.https_enabled() is True)
+for k in _https_keys:
+    os.environ.pop(k, None)
+for k, v in _saved_env.items():
+    if v is not None:
+        os.environ[k] = v
 
 # --- Ergebnis ---
 failed = [n for n, ok in results if not ok]

@@ -44,7 +44,7 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 | Stored XSS | Notiz-Inhalte werden beim Speichern mit `nh3` bereinigt (keine Skripte, Event-Handler, `javascript:`-Links, `url()` oder `expression()` in Styles). |
 | Datei-Vorschau | Inline nur für Bilder und PDF (Allowlist), sonst Download. Strenge CSP und `X-Content-Type-Options: nosniff`. |
 | Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global gesetzt. HSTS bei `USE_HTTPS=1`. |
-| Login-Schutz | Sperre nach 5 Fehlversuchen pro IP und Benutzername in 15 Minuten, dazu 30 pro IP. Gesperrte Einträge werden nie verdrängt. `X-Forwarded-For` wird nur mit `TRUST_PROXY=1` ausgewertet. |
+| Login-Schutz | Sperre nach 5 Fehlversuchen pro IP und Benutzername in 15 Minuten, dazu 30 pro IP. Gesperrte Einträge werden nie verdrängt. Ist der Speicher voll und alles gesperrt, gelten neue Schlüssel als nicht gesperrt (fail-open). `X-Forwarded-For` wird nur mit `TRUST_PROXY=1` ausgewertet. |
 | Registrierungs-Limit | 5 Kontoanlagen pro IP und Stunde. `ALLOW_REGISTRATION=0` schaltet `/register` ab (404). |
 | Sessions | Jede Session trägt die Session-Version des Kontos. `manage.py reset-password` erhöht sie, alte Sessions sind danach ungültig. |
 | Logout | Nur noch `POST` mit CSRF-Token. Ein `GET /logout` (etwa aus einer fremden Seite) meldet nicht mehr ab. |
@@ -54,7 +54,7 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 | Konfiguration | `SECRET_KEY` ist Pflicht. Ohne Wert startet die App nicht. Keine Fallback-Secrets im Code. |
 | Repository | Entfernt: `db.py` (ungenutzter Code mit Default-Zugangsdaten), `config.py` (Netzwerkpfad, Fallback-Secret), Nutzerdaten unter `instance/`. |
 | Passwort-Regeln | Einheitlich 10–128 Zeichen mit Groß-/Kleinbuchstaben, Zahl und Sonderzeichen. |
-| HTTPS | Optional direkt über `SSL_CERT`/`SSL_KEY` (cheroot). Standard bleibt HTTP auf `127.0.0.1`. |
+| HTTPS | Optional direkt über `SSL_CERT`/`SSL_KEY` (cheroot). Gesetztes Zertifikat aktiviert Secure-Cookies und HSTS automatisch, `USE_HTTPS=1` ist dann nicht nötig. Standard bleibt HTTP auf `127.0.0.1`. |
 
 **Hinweis:** Die Git-Historie enthält ältere Stände mit Default-Zugangsdaten. Wer diese Geheimnisse einmal im Repo hatte, sollte sie rotieren.
 
@@ -65,7 +65,6 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 * Passwörter mit mehr als 128 Zeichen, die vor dieser Änderung gesetzt wurden, funktionieren nicht mehr. Sie müssen per `manage.py reset-password` neu gesetzt werden.
 * Das Setup (`/setup`) läuft nur ohne Benutzer und wurde nicht separat getestet; es nutzt dieselbe Passwortprüfung wie die Registrierung.
 * Avatare und Hintergründe (`/avatar/`, `/bg-image/`) sind für jeden eingeloggten Benutzer lesbar.
-* Das Template `note_editor.html` nutzt noch `| safe`. Es wird von keiner Route verwendet.
 
 ---
 
@@ -75,7 +74,7 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 SecretVault/
 ├── app.py                  # Flask-App, Konfiguration, CSRF-Schutz, Security-Header & Blueprint-Registrierung
 ├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Rate-Limits (Throttle), Session-Prüfung
-├── manage.py               # Kommandozeilen-Verwaltung (z. B. Passwort-Reset)
+├── manage.py               # Kommandozeilen-Verwaltung (Konto anlegen, Passwort-Reset)
 ├── run_waitress.py         # Startskript: Waitress (Standard) oder HTTPS über cheroot
 ├── test_security.py        # Sicherheitstests
 ├── test_sv.py              # Testskript
@@ -84,7 +83,7 @@ SecretVault/
 │   ├── files.py            # Profil, Avatar, Hintergrundbild/Blur, Datei-Uploads & -Vorschau
 │   └── notes.py            # Dashboard, Ordner-Sharing, Notizen & Vollbild-Editor
 ├── templates/
-│   └── dashboard.html      # Hauptoberfläche im Explorer-Stil (und weitere Templates)
+│   └── dashboard.html      # Hauptoberfläche im Explorer-Stil (einziges gerendertes Template; Auth-Seiten liegen als Strings in routes/)
 └── uploads/                # Lokale Uploads (Avatare, Hintergründe, Dateien – nicht im Repo)
 ```
 
@@ -130,8 +129,9 @@ python app.py
 
 Danach im Browser **`http://127.0.0.1:5000`** öffnen. Beim ersten Aufruf erscheint automatisch die Ersteinrichtung zum Anlegen des Admin-Kontos.
 
-### Passwort zurücksetzen
+### Konten verwalten
 ```bash
+python manage.py create-user <benutzername>     # legt ein Konto an (Passwort wird abgefragt)
 python manage.py reset-password <benutzername>
 ```
 
@@ -142,7 +142,7 @@ python manage.py reset-password <benutzername>
 | Variable | Standard | Beschreibung |
 | :--- | :--- | :--- |
 | `SECRET_KEY` | *keiner (Pflicht)* | Geheimer Schlüssel für Flask-Sessions. Muss gesetzt sein, sonst startet die App nicht. |
-| `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft. Aktiviert Secure-Cookies und den HSTS-Header. |
+| `USE_HTTPS` | `0` | Auf `1` setzen, wenn die Seite über HTTPS läuft (z. B. hinter einem Reverse Proxy). Aktiviert Secure-Cookies und den HSTS-Header. Mit gesetztem `SSL_CERT` und `SSL_KEY` ist das automatisch aktiv. |
 | `SSL_CERT` | *leer* | Pfad zur Zertifikatsdatei (PEM). Zusammen mit `SSL_KEY` startet der Server mit HTTPS. |
 | `SSL_KEY` | *leer* | Pfad zum privaten Schlüssel (PEM) |
 | `ALLOW_REGISTRATION` | `1` | Auf `0` setzen, um die Selbstregistrierung abzuschalten. Konten werden dann nur über die Kommandozeile angelegt. |

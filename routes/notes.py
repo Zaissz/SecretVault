@@ -274,7 +274,7 @@ def note_detail(note_id):
                         <button type="button" data-cmd="undo">↶</button>
                         <button type="button" data-cmd="redo">↷</button>
                     </div>
-                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="true">{{ note_html | safe }}</div>
+                    <div class="rich-doc-editor" id="rich-doc-editor" contenteditable="true">{{ note_html | sanitize }}</div>
                     <div class="doc-statusbar">
                         <span>Autor: <strong>{{ note['author'] }}</strong>{% if note['last_editor'] %} • Zuletzt bearbeitet von <strong>{{ note['last_editor'] }}</strong>{% endif %} • Erstellt am <strong>{{ note['created_at'] }}</strong></span>
                         <span id="doc-word-stats">0 Wörter • 0 Zeichen</span>

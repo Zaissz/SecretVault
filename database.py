@@ -242,7 +242,9 @@ class Throttle:
     seine Ereignisse aus dem Fenster fallen. Speicher ist auf max_keys begrenzt. Ist der Speicher
     voll, werden zuerst abgelaufene Eintraege entfernt, danach die Schluessel mit den wenigsten
     Ereignissen, die nicht gesperrt sind. Gesperrte Schluessel werden nie verdraengt. Sind alle
-    Schluessel gesperrt, wird fuer neue Schluessel nichts mehr gespeichert (fail closed).
+    Schluessel gesperrt, wird fuer neue Schluessel nichts gespeichert. Diese gelten dann als nicht
+    gesperrt (fail-open). Der IP-Zaehler begrenzt dies: ein Angreifer braucht pro IP 30 Fehlversuche,
+    bevor er neue Schluessel ueberhaupt verdraengen kann.
     """
 
     def __init__(self, window_seconds, max_failures, max_keys=10_000):
@@ -266,8 +268,9 @@ class Throttle:
 
     def _make_room(self, now):
         """Muss unter self._lock aufgerufen werden. Gibt False zurueck, wenn kein Platz frei wird."""
-        for key in [k for k, ts in self._entries.items() if now - ts[-1] >= self.window]:
-            del self._entries[key]
+        # Alle Listen auf gueltige Zeitpunkte kuerzen; leere Schluessel werden entfernt.
+        for key in list(self._entries):
+            self._recent(key, now)
         if len(self._entries) < self.max_keys:
             return True
         candidates = sorted(

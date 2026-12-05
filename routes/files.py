@@ -181,6 +181,11 @@ def upload_file():
         abort(403)
     if note_id is not None and not can_edit(note_role(db, note_id, session["user_id"])):
         abort(403)
+    # Sind beide Referenzen gesetzt, muss die Notiz im gewaehlten Ordner liegen.
+    if folder_id is not None and note_id is not None:
+        note_row = db.execute("SELECT folder_id FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if note_row is None or note_row["folder_id"] != folder_id:
+            abort(400, description="Die Notiz gehört nicht zum gewählten Ordner.")
     save_uploaded_file(request.files.get("file"), folder_id, note_id)
     return redirect(url_for("notes.dashboard", folder=folder_id) if folder_id else url_for("notes.dashboard"))
 
