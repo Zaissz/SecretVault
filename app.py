@@ -1,4 +1,11 @@
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# .env neben app.py laden, damit app.py, manage.py und python app.py dieselbe Konfiguration sehen.
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+
 from markupsafe import Markup
 from flask import Flask, redirect, render_template_string, request, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect

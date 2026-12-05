@@ -177,14 +177,20 @@ def upload_file():
     db = get_db()
     # Beide Referenzen werden geprueft, nicht nur eine (sonst kann ein fremder
     # folder_id mitgesendet werden, wenn ein gueltiges note_id dabei ist).
-    if folder_id is not None and not can_edit(folder_role(db, folder_id, session["user_id"])):
+    uid = session["user_id"]
+    if folder_id is not None and not can_edit(folder_role(db, folder_id, uid)):
         abort(403)
-    if note_id is not None and not can_edit(note_role(db, note_id, session["user_id"])):
-        abort(403)
-    # Sind beide Referenzen gesetzt, muss die Notiz im gewaehlten Ordner liegen.
-    if folder_id is not None and note_id is not None:
+    if note_id is not None:
+        if not can_edit(note_role(db, note_id, uid)):
+            abort(403)
         note_row = db.execute("SELECT folder_id FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if note_row is None or note_row["folder_id"] != folder_id:
+        note_folder = note_row["folder_id"]
+        if folder_id is None:
+            # Ohne Ordnerangabe landet die Datei im Ordner der Notiz, sonst taucht sie dort nie auf.
+            folder_id = note_folder
+            if folder_id is not None and not can_edit(folder_role(db, folder_id, uid)):
+                abort(403)
+        elif folder_id != note_folder:
             abort(400, description="Die Notiz gehört nicht zum gewählten Ordner.")
     save_uploaded_file(request.files.get("file"), folder_id, note_id)
     return redirect(url_for("notes.dashboard", folder=folder_id) if folder_id else url_for("notes.dashboard"))

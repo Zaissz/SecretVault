@@ -1606,7 +1606,7 @@ const hueSlider = document.getElementById("hue-slider");
                 } catch (err) {
                     res = null;
                 }
-                if (!res || !res.ok) {
+                if (!res || !res.ok || res.redirected) {
                     previewStatus.textContent = "✕ Speichern fehlgeschlagen";
                     return;
                 }

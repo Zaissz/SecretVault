@@ -6,7 +6,7 @@ from functools import wraps
 from pathlib import Path
 
 import nh3
-from flask import g, redirect, session, url_for
+from flask import g, redirect, request, session, url_for
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "vault.db"
@@ -20,6 +20,8 @@ ALLOWED_BG_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 MAX_FILE_BYTES = 25 * 1024 * 1024
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 128  # Obergrenze: verhindert uebergrosse Eingaben beim Hashing
+MIN_USERNAME_LENGTH = 3
+MAX_USERNAME_LENGTH = 64
 
 # --- HTML-Sanitizer fuer Notizen (Schutz gegen Stored XSS) ---
 # Basis: nh3 (html5ever). Erlaubt wird nur, was hier steht;
@@ -315,17 +317,25 @@ register_throttle = Throttle(60 * 60, max_failures=5)
 
 
 # --- Auth-Helfer ---
+def _unauthenticated():
+    # Requests mit CSRF-Header kommen von fetch() im Dashboard: 401 statt Redirect auf die Login-Seite,
+    # sonst wuerde fetch() der Weiterleitung folgen und eine 200-Antwort melden.
+    if request.headers.get("X-CSRF-Token"):
+        return {"error": "Nicht angemeldet"}, 401
+    return redirect(url_for("auth.login"))
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
         user_id = session.get("user_id")
         if user_id is None:
-            return redirect(url_for("auth.login"))
+            return _unauthenticated()
         # Session gilt nur, solange die Version des Benutzers unveraendert ist (z. B. nach Passwort-Reset).
         row = get_db().execute("SELECT session_version FROM users WHERE id = ?", (user_id,)).fetchone()
         if row is None or session.get("sv") != row["session_version"]:
             session.clear()
-            return redirect(url_for("auth.login"))
+            return _unauthenticated()
         return view(*args, **kwargs)
 
     return wrapped

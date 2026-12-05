@@ -422,6 +422,64 @@ for k, v in _saved_env.items():
     if v is not None:
         os.environ[k] = v
 
+# --- Runde 4: .env in app.py, 401 fuer fetch, Ordner aus Notiz, Benutzernamen-Grenzen ---
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+
+_repo = Path(__file__).resolve().parent
+_envtest = Path(tempfile.mkdtemp(prefix="sv-env-"))
+shutil.copytree(_repo, _envtest / "r", ignore=shutil.ignore_patterns(
+    "__pycache__", "instance", "uploads", ".git", "*.db", ".env", "*.sqlite*"))
+_env_base = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
+_probe = [sys.executable, "-c", "import app; print('STARTED')"]
+_no_env = subprocess.run(_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
+check("ohne .env und SECRET_KEY: Start scheitert", _no_env.returncode != 0 and "SECRET_KEY" in _no_env.stderr)
+(_envtest / "r" / ".env").write_text("SECRET_KEY=from-dotenv-file\n", encoding="utf-8")
+_with_env = subprocess.run(_probe, cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
+check("app.py laedt .env selbst (ohne Umgebungsvariable)", _with_env.returncode == 0 and "STARTED" in _with_env.stdout)
+_mg = subprocess.run([sys.executable, "-c", "import manage, sys; sys.exit(0)"], cwd=_envtest / "r", env=_env_base, capture_output=True, text=True)
+check("manage.py startet mit .env", _mg.returncode == 0)
+
+anon = client()
+r = anon.post(f"/note/{nid_a2}", data={"title": "x"}, headers={"X-CSRF-Token": "t"})
+check("fetch ohne Session -> 401 statt Redirect", r.status_code == 401)
+r = anon.post(f"/note/{nid_a2}", data={"title": "x"})
+check("Browser-POST ohne Session -> weiter Redirect", r.status_code == 302)
+
+# Upload: Ordner aus Notiz uebernehmen
+upload(a, {"note_id": str(nid_m)}, "adopt.txt")
+con = db()
+check("upload ohne Ordner: Ordner der Notiz uebernommen", con.execute("SELECT folder_id FROM files WHERE filename='adopt.txt'").fetchone()["folder_id"] == fid_m)
+check("upload ohne Ordner, Notiz ohne Ordner: folder NULL", con.execute("SELECT folder_id FROM files WHERE filename='ok.txt'").fetchone()["folder_id"] is None)
+con.close()
+r = upload(a, {"note_id": str(nid_m), "folder_id": str(fid_c)}, "wrong.txt")
+check("upload: Notiz in anderem Ordner als gewaehlt -> 400", r.status_code == 400)
+
+# Benutzernamen: CLI
+old_getpass = manage.getpass.getpass
+manage.getpass.getpass = lambda prompt="": PW
+try:
+    with appmod.app.app_context():
+        rc_blank = manage.create_user("   ")
+        rc_long = manage.create_user("u" * 65)
+        rc_strip = manage.create_user("  neuuser3  ")
+finally:
+    manage.getpass.getpass = old_getpass
+check("create-user: nur Leerzeichen abgelehnt", rc_blank == 1)
+check("create-user: 65 Zeichen abgelehnt", rc_long == 1)
+con = db()
+check("create-user: Name wird getrimmt", rc_strip == 0 and con.execute("SELECT COUNT(*) FROM users WHERE username='neuuser3'").fetchone()[0] == 1)
+con.close()
+
+# Benutzernamen: Web-Registrierung
+reg3 = client()
+reg3.environ_base["REMOTE_ADDR"] = "198.51.100.80"
+r = reg3.post("/register", data={"username": "u" * 65, "password": PW, "password_confirm": PW})
+check("Registrierung: 65 Zeichen abgelehnt", b"64 Zeichen" in r.data)
+con = db()
+check("Registrierung: zu langer Name nicht angelegt", con.execute("SELECT COUNT(*) FROM users WHERE username=?", ("u" * 65,)).fetchone()[0] == 0)
+con.close()
+
 # --- Ergebnis ---
 failed = [n for n, ok in results if not ok]
 print(f"\n{len(results) - len(failed)}/{len(results)} bestanden")

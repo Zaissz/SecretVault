@@ -9,7 +9,14 @@ import sys
 
 from werkzeug.security import generate_password_hash
 
-from database import MAX_PASSWORD_LENGTH, get_db, init_db, password_valid
+from database import (
+    MAX_PASSWORD_LENGTH,
+    MAX_USERNAME_LENGTH,
+    MIN_USERNAME_LENGTH,
+    get_db,
+    init_db,
+    password_valid,
+)
 
 
 def _prompt_new_password() -> str | None:
@@ -54,11 +61,15 @@ def reset_password(username: str) -> int:
 
 def create_user(username: str) -> int:
     """Legt ein Konto an. Bestehende Sessions werden nicht beruehrt."""
+    username = username.strip()
+    if len(username) < MIN_USERNAME_LENGTH:
+        print(f"Der Benutzername muss mindestens {MIN_USERNAME_LENGTH} Zeichen lang sein.", file=sys.stderr)
+        return 1
+    if len(username) > MAX_USERNAME_LENGTH:
+        print(f"Der Benutzername darf hoechstens {MAX_USERNAME_LENGTH} Zeichen lang sein.", file=sys.stderr)
+        return 1
     init_db()
     db = get_db()
-    if len(username) < 3:
-        print("Der Benutzername muss mindestens 3 Zeichen lang sein.", file=sys.stderr)
-        return 1
     if db.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
         print(f"Benutzer '{username}' existiert bereits.", file=sys.stderr)
         return 1

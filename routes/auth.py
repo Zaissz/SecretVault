@@ -4,6 +4,7 @@ from flask import Blueprint, abort, redirect, render_template_string, request, s
 from werkzeug.security import check_password_hash, generate_password_hash
 from database import (
     MAX_PASSWORD_LENGTH,
+    MAX_USERNAME_LENGTH,
     get_db,
     has_any_user,
     login_ip_throttle,
@@ -261,6 +262,8 @@ def setup():
 
         if len(username_val) < 3:
             error = "Der Benutzername muss mindestens 3 Zeichen lang sein."
+        elif len(username_val) > MAX_USERNAME_LENGTH:
+            error = f"Der Benutzername darf höchstens {MAX_USERNAME_LENGTH} Zeichen lang sein."
         elif len(password) > MAX_PASSWORD_LENGTH:
             error = f"Das Passwort darf höchstens {MAX_PASSWORD_LENGTH} Zeichen lang sein."
         elif not password_valid(password):
@@ -424,6 +427,8 @@ def register():
             error = "Zu viele Registrierungen von dieser Adresse. Bitte versuche es später erneut."
         elif len(username_val) < 3:
             error = "Der Benutzername muss mindestens 3 Zeichen lang sein."
+        elif len(username_val) > MAX_USERNAME_LENGTH:
+            error = f"Der Benutzername darf höchstens {MAX_USERNAME_LENGTH} Zeichen lang sein."
         elif len(password) > MAX_PASSWORD_LENGTH:
             error = f"Das Passwort darf höchstens {MAX_PASSWORD_LENGTH} Zeichen lang sein."
         elif not password_valid(password):
