@@ -1,0 +1,6 @@
+flask
+flask-wtf
+werkzeug
+waitress
+python-dotenv
+cheroot

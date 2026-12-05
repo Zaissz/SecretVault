@@ -1,7 +1,15 @@
 import sqlite3
 from flask import Blueprint, abort, redirect, render_template_string, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
-from database import get_db, has_any_user, login_required, password_valid
+from database import (
+    clear_login_failures,
+    get_db,
+    has_any_user,
+    login_blocked,
+    login_required,
+    password_valid,
+    record_login_failure,
+)
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -320,16 +328,28 @@ def login():
     if request.method == "POST":
         username_val = request.form.get("username", "").strip()
         password = request.form.get("password", "")
+        throttle_key = f"{request.remote_addr}|{username_val.lower()}"
+
+        if login_blocked(throttle_key):
+            error = "Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es erneut."
+            return _render_login(error, username_val)
+
         user = get_db().execute("SELECT * FROM users WHERE username = ?", (username_val,)).fetchone()
 
         if user and check_password_hash(user["password_hash"], password):
+            clear_login_failures(throttle_key)
             session.clear()
             session.permanent = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
             return redirect(url_for("notes.dashboard"))
+        record_login_failure(throttle_key)
         error = "Ungültige Zugangsdaten."
 
+    return _render_login(error, username_val)
+
+
+def _render_login(error, username_val):
     return render_template_string(
         r"""
         <!DOCTYPE html>
@@ -444,34 +464,10 @@ def register():
     )
 
 
-@auth_bp.route("/forgot-password", methods=["GET", "POST"])
+@auth_bp.route("/forgot-password", methods=["GET"])
 def forgot_password():
-    error = None
-    success = None
-    username_val = ""
-
-    if request.method == "POST":
-        username_val = request.form.get("username", "").strip()
-        new_password = request.form.get("new_password", "")
-        confirm_password = request.form.get("confirm_password", "")
-
-        db = get_db()
-        user = db.execute("SELECT id FROM users WHERE username = ?", (username_val,)).fetchone()
-
-        if not user:
-            error = "Kein Benutzerkonto mit diesem Benutzernamen gefunden."
-        elif not password_valid(new_password):
-            error = "Bitte erfülle alle Passwort-Mindestanforderungen."
-        elif new_password != confirm_password:
-            error = "Die beiden Passwörter stimmen nicht überein."
-        else:
-            db.execute(
-                "UPDATE users SET password_hash = ? WHERE id = ?",
-                (generate_password_hash(new_password), user["id"]),
-            )
-            db.commit()
-            success = "Passwort wurde aktualisiert. Du kannst dich jetzt anmelden."
-
+    # Kein Self-Service-Reset ohne Verifikation. Der Reset erfolgt durch den Administrator
+    # per CLI: python manage.py reset-password <benutzername>
     return render_template_string(
         r"""
         <!DOCTYPE html>
@@ -490,30 +486,13 @@ def forgot_password():
                     <button type="button" class="theme-mini-btn" id="auth-theme-btn">🌙 / ☀️</button>
                 </div>
                 <h1>Passwort vergessen</h1>
-                <p class="subtitle">Gib deinen Benutzernamen und ein neues Passwort ein.</p>
-                {% if error %}<div class="alert-error">{{ error }}</div>{% endif %}
-                {% if success %}<div class="alert-success">{{ success }}</div>{% endif %}
-                <form method="post" autocomplete="off">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <label for="username">Benutzername</label>
-                    <input id="username" name="username" value="{{ username_val }}" placeholder="Dein Benutzername" required>
-                    <label for="new_password">Neues Passwort</label>
-                    <input id="new_password" name="new_password" type="password" placeholder="Neues Passwort" required>
-                    """ + PW_CHECKLIST_HTML + r"""
-                    <label for="confirm_password">Neues Passwort wiederholen</label>
-                    <input id="confirm_password" name="confirm_password" type="password" placeholder="Passwort bestätigen" required>
-                    """ + PW_MATCH_HTML + r"""
-                    <button class="btn-save" type="submit">Passwort speichern</button>
-                    <a class="btn-secondary" href="{{ url_for('auth.login') }}">← Zurück zum Login</a>
-                </form>
+                <p class="subtitle">Ein Passwort kann hier nicht selbst zurückgesetzt werden. Wende dich an den Administrator, der das Passwort über die Kommandozeile zurücksetzt.</p>
+                <a class="btn-secondary" href="{{ url_for('auth.login') }}">← Zurück zum Login</a>
             </main>
-            <script>""" + THEME_TOGGLE_JS + PW_LIVE_JS + r"""bindLivePasswordValidation("new_password", "confirm_password");</script>
+            <script>""" + THEME_TOGGLE_JS + r"""</script>
         </body>
         </html>
-        """,
-        error=error,
-        success=success,
-        username_val=username_val,
+        """
     )
 
 

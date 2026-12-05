@@ -1,10 +1,9 @@
 import os
-import secrets
 from flask import Flask, redirect, render_template_string, request, url_for
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from database import close_db, has_any_user, init_db
+from database import MAX_FILE_BYTES, close_db, has_any_user, init_db
 from routes.auth import auth_bp
 from routes.files import files_bp
 from routes.notes import notes_bp
@@ -13,8 +12,11 @@ app = Flask(__name__)
 
 secret = os.environ.get("SECRET_KEY")
 if not secret:
-    secret = secrets.token_hex(32)
+    raise RuntimeError("SECRET_KEY fehlt! Bitte als Umgebungsvariable oder in .env setzen.")
 app.secret_key = secret
+
+# Obergrenze fuer Requests (Uploads): Dateigroesse plus Puffer fuer Formulardaten.
+app.config["MAX_CONTENT_LENGTH"] = MAX_FILE_BYTES + 1024 * 1024
 
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
@@ -40,6 +42,16 @@ def handle_csrf_error(e):
         """,
         reason=e.description,
     ), 400
+
+
+@app.after_request
+def set_security_headers(response):
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if use_https:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
 
 
 @app.before_request
