@@ -167,7 +167,12 @@ check("login: zu langes Passwort -> keine Session", lc.get("/dashboard").status_
 
 # --- Login-Sperre ---
 check("ProxyFix ohne TRUST_PROXY aus", type(app.wsgi_app).__name__ != "ProxyFix")
-database._failed_logins.clear()
+def reset_throttles():
+    for t in (database.login_pair_throttle, database.login_ip_throttle, database.register_throttle):
+        t._entries.clear()
+
+
+reset_throttles()
 atk = client()
 for i in range(5):
     atk.environ_base["REMOTE_ADDR"] = "203.0.113.7"
@@ -176,11 +181,175 @@ atk.environ_base["REMOTE_ADDR"] = "203.0.113.7"
 r = atk.post("/login", data={"username": "alice", "password": PW}, headers={"X-Forwarded-For": "10.9.9.9"})
 check("Sperre greift trotz wechselnder X-Forwarded-For", b"Zu viele" in r.data)
 
-database._failed_logins.clear()
-for i in range(database.LOGIN_MAX_TRACKED_KEYS + 500):
-    database.record_login_failure(f"k{i}|u")
-check("Throttle-Dict bleibt begrenzt", len(database._failed_logins) <= database.LOGIN_MAX_TRACKED_KEYS)
-database._failed_logins.clear()
+reset_throttles()
+
+# --- Rate-Limit Throttle-Klasse ---
+from database import Throttle  # noqa: E402
+
+t = Throttle(900, 5, max_keys=100)
+for _ in range(5):
+    t.record("blocked")
+check("Throttle: Schluessel nach 5 Fehlern gesperrt", t.is_blocked("blocked"))
+for i in range(1000):
+    t.record(f"other{i}")
+check("Throttle: Speicher bleibt begrenzt", len(t) <= 100)
+check("Throttle: gesperrter Schluessel wird nicht verdraengt", t.is_blocked("blocked"))
+
+t = Throttle(900, 5, max_keys=50)
+for i in range(50):
+    for _ in range(5):
+        t.record(f"full{i}")
+t.record("neu")
+check("Throttle: alles gesperrt -> neuer Schluessel nicht gespeichert", not t.is_blocked("neu") and len(t) == 50)
+
+t = Throttle(900, 5, max_keys=10)
+t.record("x")
+t.clear("x")
+check("Throttle: clear entfernt Schluessel", len(t) == 0)
+
+# --- Login: IP-Grenze gegen Verdraengung ueber viele Benutzernamen ---
+reset_throttles()
+spray = client()
+spray.environ_base["REMOTE_ADDR"] = "198.51.100.20"
+for i in range(30):
+    spray.post("/login", data={"username": f"nobody{i}", "password": "falsch"})
+r = spray.post("/login", data={"username": "alice", "password": PW})
+check("Login: IP-Grenze sperrt nach 30 Fehlern trotz anderer Namen", b"Zu viele" in r.data)
+other = client()
+other.environ_base["REMOTE_ADDR"] = "198.51.100.21"
+r = other.post("/login", data={"username": "alice", "password": PW})
+check("Login: andere IP bleibt moeglich", b"Zu viele" not in r.data)
+
+reset_throttles()
+pair = client()
+pair.environ_base["REMOTE_ADDR"] = "198.51.100.30"
+for _ in range(5):
+    pair.post("/login", data={"username": "alice", "password": "falsch"})
+check("Login: Paar gesperrt nach 5 Fehlern", database.login_pair_throttle.is_blocked("198.51.100.30|alice"))
+
+# --- Registrierung: Rate-Limit pro IP ---
+reset_throttles()
+reg = client()
+reg.environ_base["REMOTE_ADDR"] = "198.51.100.40"
+for i in range(5):
+    name = f"reguser{i}"
+    reg.post("/register", data={"username": name, "password": PW, "password_confirm": PW})
+rr = reg.post("/register", data={"username": "reguser9", "password": PW, "password_confirm": PW})
+con = db()
+check("Registrierung: 6. Konto von IP gesperrt", b"Zu viele" in rr.data)
+check("Registrierung: gesperrtes Konto nicht angelegt", con.execute("SELECT COUNT(*) FROM users WHERE username='reguser9'").fetchone()[0] == 0)
+check("Registrierung: 5 Konten angelegt", con.execute("SELECT COUNT(*) FROM users WHERE username LIKE 'reguser%'").fetchone()[0] == 5)
+con.close()
+reg2 = client()
+reg2.environ_base["REMOTE_ADDR"] = "198.51.100.41"
+r = reg2.post("/register", data={"username": "reguser10", "password": PW, "password_confirm": PW})
+check("Registrierung: andere IP nicht betroffen", r.status_code == 302)
+
+os.environ["ALLOW_REGISTRATION"] = "0"
+check("ALLOW_REGISTRATION=0: GET /register -> 404", client().get("/register").status_code == 404)
+check("ALLOW_REGISTRATION=0: POST /register -> 404", client().post("/register", data={"username": "nope1", "password": PW, "password_confirm": PW}).status_code == 404)
+check("ALLOW_REGISTRATION=0: Login ohne Registrierungs-Link", b"/register" not in client().get("/login").data)
+os.environ["ALLOW_REGISTRATION"] = "1"
+check("ALLOW_REGISTRATION=1: Login mit Registrierungs-Link", b"/register" in client().get("/login").data)
+
+# --- Sessions nach Passwort-Reset ---
+import manage  # noqa: E402
+reset_throttles()
+ca = client()
+ca.environ_base["REMOTE_ADDR"] = "198.51.100.50"
+login(ca, "reguser0")
+check("Session: Login funktioniert", ca.get("/dashboard").status_code == 200)
+old_getpass = manage.getpass.getpass
+PW2 = "Zyxwvutsrq2!a"
+manage.getpass.getpass = lambda prompt="": PW2
+try:
+    with appmod.app.app_context():
+        rc = manage.reset_password("reguser0")
+finally:
+    manage.getpass.getpass = old_getpass
+check("reset-password laeuft", rc == 0)
+r = ca.get("/dashboard")
+check("Session nach Reset ungueltig -> Redirect", r.status_code == 302 and "/login" in r.headers.get("Location", ""))
+check("alte Session: Passwort-Login mit altem PW schlaegt fehl", b"Ung" in client().post("/login", data={"username": "reguser0", "password": PW}).data)
+ca2 = client()
+login(ca2, "reguser0", PW2)
+check("neuer Login nach Reset funktioniert", ca2.get("/dashboard").status_code == 200)
+
+# --- Logout: nur POST, mit CSRF ---
+la = client()
+la.environ_base["REMOTE_ADDR"] = "198.51.100.60"
+login(la, "reguser1")
+check("Logout per GET -> 405", la.get("/logout").status_code == 405)
+check("GET /logout ließ Session bestehen", la.get("/dashboard").status_code == 200)
+appmod.app.config["WTF_CSRF_ENABLED"] = True
+r = la.post("/logout", data={})
+appmod.app.config["WTF_CSRF_ENABLED"] = False
+check("Logout ohne CSRF-Token -> 400", r.status_code == 400)
+check("Session nach fehlendem CSRF-Token bestehen", la.get("/dashboard").status_code == 200)
+r = la.post("/logout", data={})
+check("Logout per POST -> Redirect auf Login", r.status_code == 302 and "/login" in r.headers.get("Location", ""))
+check("Session nach Logout ungueltig", la.get("/dashboard").status_code == 302)
+
+# --- folder-style Validierung ---
+con = db()
+uid_a = con.execute("SELECT id FROM users WHERE username='alice'").fetchone()["id"]
+con.execute("INSERT INTO folders (name, owner_id) VALUES ('StyleTest', ?)", (uid_a,))
+con.commit()
+fid_s = con.execute("SELECT id FROM folders WHERE name='StyleTest'").fetchone()["id"]
+con.close()
+fa = client()
+login(fa, "alice")
+url = f"/folder-style/{fid_s}"
+check("folder-style: Liste -> 400", fa.post(url, json=["x"]).status_code == 400)
+check("folder-style: String -> 400", fa.post(url, json="x").status_code == 400)
+check("folder-style: kein JSON -> 400", fa.post(url, data="x", content_type="text/plain").status_code == 400)
+check("folder-style: Farbe ohne # -> 400", fa.post(url, json={"color": "red"}).status_code == 400)
+check("folder-style: Farbe als Zahl -> 400", fa.post(url, json={"color": 123}).status_code == 400)
+check("folder-style: Farbe 3-stellig -> 400", fa.post(url, json={"color": "#fff"}).status_code == 400)
+check("folder-style: Icon zu lang -> 400", fa.post(url, json={"icon": "x" * 100}).status_code == 400)
+check("folder-style: Icon mit Zeilenumbruch -> 400", fa.post(url, json={"icon": "a\nb"}).status_code == 400)
+check("folder-style: Icon als Liste -> 400", fa.post(url, json={"icon": ["a"]}).status_code == 400)
+check("folder-style: gueltige Farbe -> 200", fa.post(url, json={"color": "#4ade80"}).status_code == 200)
+check("folder-style: Emoji-Icon -> 200", fa.post(url, json={"icon": "🔒"}).status_code == 200)
+check("folder-style: leeres Icon -> 200", fa.post(url, json={"icon": ""}).status_code == 200)
+check("folder-style: leeres Objekt -> 200", fa.post(url, json={}).status_code == 200)
+con = db()
+row = con.execute("SELECT color, icon FROM folders WHERE id=?", (fid_s,)).fetchone()
+check("folder-style: Werte gespeichert", row["color"] == "#4ade80" and row["icon"] == "")
+con.close()
+check("folder-style: fremder Ordner -> 404", b.post(url, json={"color": "#4ade80"}).status_code == 404)
+
+# --- delete-note: Anhaenge bleiben im Ordner erreichbar ---
+fid_c = int(a.post("/create-folder", data={"name": "KeepFiles"}).headers["Location"].split("folder=")[1])
+a.post(f"/share-folder/{fid_c}", data={"username": "bob", "permission": "read"})
+a.post("/dashboard", data={"title": "MitAnhang", "content": "<p>x</p>", "folder_id": str(fid_c)})
+con = db()
+nid_c = con.execute("SELECT id FROM notes WHERE title='MitAnhang'").fetchone()["id"]
+con.close()
+upload(a, {"note_id": str(nid_c), "folder_id": str(fid_c)}, "anhang.txt")
+con = db()
+fileid_c = con.execute("SELECT id FROM files WHERE filename='anhang.txt'").fetchone()["id"]
+con.close()
+check("Anhang vor Notiz-Loeschen fuer Bob lesbar", b.get(f"/download-file/{fileid_c}").status_code == 200)
+a.post(f"/delete-note/{nid_c}", data={"folder_id": str(fid_c)})
+con = db()
+fr = con.execute("SELECT note_id, folder_id FROM files WHERE id=?", (fileid_c,)).fetchone()
+con.close()
+check("delete-note: note_id der Datei geleert", fr["note_id"] is None)
+check("delete-note: folder_id der Datei bleibt", fr["folder_id"] == fid_c)
+check("Anhang nach Notiz-Loeschen fuer Bob lesbar", b.get(f"/download-file/{fileid_c}").status_code == 200)
+check("Anhang nach Notiz-Loeschen fuer Eigentuemer lesbar", a.get(f"/download-file/{fileid_c}").status_code == 200)
+
+# --- file_role: verwaiste note_id (Altbestand) ---
+con = db()
+con.execute("UPDATE files SET note_id = 987654 WHERE id = ?", (fileid_c,))
+con.commit()
+con.close()
+con = sqlite3.connect(database.DB_PATH)
+con.row_factory = sqlite3.Row
+uid_b = con.execute("SELECT id FROM users WHERE username='bob'").fetchone()["id"]
+check("file_role: verwaiste note_id faellt auf Ordner zurueck", database.file_role(con, fileid_c, uid_b) == "read")
+con.close()
 
 # --- Ergebnis ---
 failed = [n for n, ok in results if not ok]

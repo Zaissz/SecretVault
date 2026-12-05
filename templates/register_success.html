@@ -25,7 +25,7 @@
 
         <div class="actions">
             <a class="btn btn-primary" href="/dashboard">Zum Dashboard</a>
-            <a class="btn btn-logout" href="/logout">Ausloggen</a>
+            <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-logout" style="width:100%;cursor:pointer;font-size:1rem;font-family:inherit;">Ausloggen</button></form>
         </div>
     </div>
 </body>

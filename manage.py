@@ -33,7 +33,11 @@ def reset_password(username: str) -> int:
         )
         return 1
 
-    db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(pw), user["id"]))
+    # session_version erhoehen: alle bestehenden Sessions dieses Kontos werden ungueltig.
+    db.execute(
+        "UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE id = ?",
+        (generate_password_hash(pw), user["id"]),
+    )
     db.commit()
     print(f"Passwort fuer '{username}' wurde zurueckgesetzt.")
     return 0

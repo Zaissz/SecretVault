@@ -115,6 +115,8 @@ def init_db():
             ("email", "ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''"),
             ("bg_image", "ALTER TABLE users ADD COLUMN bg_image TEXT"),
             ("bg_blur", "ALTER TABLE users ADD COLUMN bg_blur INTEGER DEFAULT 0"),
+            # Erhoeht sich bei Passwort-Reset: alte Sessions werden dann ungueltig.
+            ("session_version", "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"),
         ]:
             if col not in user_cols:
                 db.execute(ddl)
@@ -218,7 +220,9 @@ def file_role(db, file_id, user_id):
         return None
     if row["owner_id"] == user_id:
         return "owner"
-    if row["note_id"]:
+    # Haengt die Datei noch an einer existierenden Notiz, gilt deren Recht. Verweist note_id
+    # auf eine geloeschte Notiz, faellt die Pruefung auf den Ordner zurueck.
+    if row["note_id"] and db.execute("SELECT 1 FROM notes WHERE id = ?", (row["note_id"],)).fetchone():
         return note_role(db, row["note_id"], user_id)
     if row["folder_id"]:
         role = folder_role(db, row["folder_id"], user_id)
@@ -230,59 +234,94 @@ def can_edit(role) -> bool:
     return role in ("owner", "edit")
 
 
-# --- Login-Sperre gegen Brute-Force (pro Prozess, Fenster 15 Min, max. 5 Fehlversuche) ---
-# Schluessel ist IP|Benutzername. Die IP kommt ungefiltert von request.remote_addr;
-# X-Forwarded-For wird nur mit TRUST_PROXY=1 (app.py) beruecksichtigt.
+# --- Rate-Limits (Login, Registrierung) ---
+class Throttle:
+    """Zaehlt Ereignisse pro Schluessel in einem gleitenden Fenster.
+
+    Ist ein Schluessel gesperrt (max_failures Ereignisse im Fenster), bleibt er gesperrt, bis
+    seine Ereignisse aus dem Fenster fallen. Speicher ist auf max_keys begrenzt. Ist der Speicher
+    voll, werden zuerst abgelaufene Eintraege entfernt, danach die Schluessel mit den wenigsten
+    Ereignissen, die nicht gesperrt sind. Gesperrte Schluessel werden nie verdraengt. Sind alle
+    Schluessel gesperrt, wird fuer neue Schluessel nichts mehr gespeichert (fail closed).
+    """
+
+    def __init__(self, window_seconds, max_failures, max_keys=10_000):
+        self.window = window_seconds
+        self.max_failures = max_failures
+        self.max_keys = max_keys
+        self._entries = {}  # key -> Liste der Zeitpunkte (time.time())
+        self._lock = threading.Lock()
+
+    def _recent(self, key, now):
+        """Muss unter self._lock aufgerufen werden."""
+        recent = [t for t in self._entries.get(key, ()) if now - t < self.window]
+        if recent:
+            self._entries[key] = recent
+        else:
+            self._entries.pop(key, None)
+        return recent
+
+    def _blocked(self, key, now):
+        return len(self._recent(key, now)) >= self.max_failures
+
+    def _make_room(self, now):
+        """Muss unter self._lock aufgerufen werden. Gibt False zurueck, wenn kein Platz frei wird."""
+        for key in [k for k, ts in self._entries.items() if now - ts[-1] >= self.window]:
+            del self._entries[key]
+        if len(self._entries) < self.max_keys:
+            return True
+        candidates = sorted(
+            (len(ts), k) for k, ts in self._entries.items() if len(ts) < self.max_failures
+        )
+        if not candidates:
+            return False
+        for _, key in candidates[: max(1, self.max_keys // 10)]:
+            del self._entries[key]
+        return True
+
+    def is_blocked(self, key) -> bool:
+        with self._lock:
+            return self._blocked(key, time.time())
+
+    def record(self, key):
+        now = time.time()
+        with self._lock:
+            if key not in self._entries and not self._make_room(now):
+                return
+            recent = self._recent(key, now)
+            recent.append(now)
+            self._entries[key] = recent
+
+    def clear(self, key):
+        with self._lock:
+            self._entries.pop(key, None)
+
+    def __len__(self):
+        with self._lock:
+            return len(self._entries)
+
+
+# Login: Schluessel IP|Benutzername (5 Fehlversuche / 15 Min) und IP allein (30 / 15 Min).
+# Die IP-Grenze verhindert, dass ein Angreifer mit vielen Benutzernamen die Paar-Eintraege
+# verdraengt. Die IP kommt von request.remote_addr; X-Forwarded-For wirkt nur mit TRUST_PROXY=1.
 LOGIN_WINDOW_SECONDS = 15 * 60
-LOGIN_MAX_FAILURES = 5
-LOGIN_MAX_TRACKED_KEYS = 10_000
-_failed_logins = {}  # key -> Liste der Fehlzeitpunkte (time.time())
-_login_lock = threading.Lock()
-
-
-def _prune_expired(now):
-    for key in [k for k, ts in _failed_logins.items() if not ts or now - ts[-1] >= LOGIN_WINDOW_SECONDS]:
-        del _failed_logins[key]
-
-
-def _recent_failures(key, now):
-    """Muss unter _login_lock aufgerufen werden."""
-    recent = [t for t in _failed_logins.get(key, ()) if now - t < LOGIN_WINDOW_SECONDS]
-    if recent:
-        _failed_logins[key] = recent
-    else:
-        _failed_logins.pop(key, None)
-    return recent
-
-
-def login_blocked(key) -> bool:
-    with _login_lock:
-        return len(_recent_failures(key, time.time())) >= LOGIN_MAX_FAILURES
-
-
-def record_login_failure(key):
-    now = time.time()
-    with _login_lock:
-        if key not in _failed_logins and len(_failed_logins) >= LOGIN_MAX_TRACKED_KEYS:
-            _prune_expired(now)
-            while len(_failed_logins) >= LOGIN_MAX_TRACKED_KEYS:
-                # Dict behaelt Einfuegereihenfolge: aeltesten Eintrag verwerfen.
-                _failed_logins.pop(next(iter(_failed_logins)))
-        recent = _recent_failures(key, now)
-        recent.append(now)
-        _failed_logins[key] = recent
-
-
-def clear_login_failures(key):
-    with _login_lock:
-        _failed_logins.pop(key, None)
+login_pair_throttle = Throttle(LOGIN_WINDOW_SECONDS, max_failures=5)
+login_ip_throttle = Throttle(LOGIN_WINDOW_SECONDS, max_failures=30)
+# Registrierung: 5 Kontoanlagen pro IP und Stunde (zaehlt nur Versuche, die hashen).
+register_throttle = Throttle(60 * 60, max_failures=5)
 
 
 # --- Auth-Helfer ---
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+        user_id = session.get("user_id")
+        if user_id is None:
+            return redirect(url_for("auth.login"))
+        # Session gilt nur, solange die Version des Benutzers unveraendert ist (z. B. nach Passwort-Reset).
+        row = get_db().execute("SELECT session_version FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None or session.get("sv") != row["session_version"]:
+            session.clear()
             return redirect(url_for("auth.login"))
         return view(*args, **kwargs)
 

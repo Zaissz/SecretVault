@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from flask import Blueprint, abort, redirect, render_template, render_template_string, request, session, url_for
 from flask_wtf.csrf import generate_csrf
@@ -6,6 +7,9 @@ from routes.auth import AUTH_THEME_CSS, THEME_TOGGLE_JS
 from routes.files import save_uploaded_file
 
 notes_bp = Blueprint("notes", __name__)
+
+FOLDER_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+FOLDER_ICON_MAX_BYTES = 32
 
 
 @notes_bp.route("/create-folder", methods=["POST"])
@@ -43,7 +47,21 @@ def delete_folder(folder_id):
 @notes_bp.route("/folder-style/<int:folder_id>", methods=["POST"])
 @login_required
 def folder_style(folder_id):
-    payload = request.get_json(silent=True) or {}
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        abort(400)
+    new_color = payload.get("color")
+    new_icon = payload.get("icon")
+    # Farbe: nur #RRGGBB (so schickt es die Palette im Dashboard).
+    if new_color is not None and not (isinstance(new_color, str) and FOLDER_COLOR_RE.fullmatch(new_color)):
+        abort(400)
+    # Icon: Text oder leer, begrenzt in Bytes, ohne Steuerzeichen.
+    if new_icon is not None and not (
+        isinstance(new_icon, str)
+        and len(new_icon.encode("utf-8")) <= FOLDER_ICON_MAX_BYTES
+        and not any(ord(ch) < 32 or ord(ch) == 127 for ch in new_icon)
+    ):
+        abort(400)
     db = get_db()
     folder = db.execute(
         "SELECT id, color, icon FROM folders WHERE id = ? AND owner_id = ?",
@@ -51,8 +69,10 @@ def folder_style(folder_id):
     ).fetchone()
     if not folder:
         abort(404)
-    new_color = payload["color"] if "color" in payload else folder["color"]
-    new_icon = payload["icon"] if "icon" in payload else folder["icon"]
+    if new_color is None:
+        new_color = folder["color"]
+    if new_icon is None:
+        new_icon = folder["icon"]
     db.execute("UPDATE folders SET color = ?, icon = ? WHERE id = ?", (new_color, new_icon, folder_id))
     db.commit()
     return {"ok": True}
@@ -107,6 +127,8 @@ def delete_note(note_id):
     db = get_db()
     if not can_edit(note_role(db, note_id, session["user_id"])):
         abort(404)
+    # Anhaenge bleiben erhalten (Ordner-Zugriff), verlieren nur die Verknuepfung zur geloeschten Notiz.
+    db.execute("UPDATE files SET note_id = NULL WHERE note_id = ?", (note_id,))
     db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
     db.commit()
     if folder_id:

@@ -1,18 +1,24 @@
+import os
 import sqlite3
 from flask import Blueprint, abort, redirect, render_template_string, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 from database import (
     MAX_PASSWORD_LENGTH,
-    clear_login_failures,
     get_db,
     has_any_user,
-    login_blocked,
+    login_ip_throttle,
+    login_pair_throttle,
     login_required,
     password_valid,
-    record_login_failure,
+    register_throttle,
 )
 
 auth_bp = Blueprint("auth", __name__)
+
+
+def registration_enabled() -> bool:
+    # ALLOW_REGISTRATION=0 schaltet die Selbstregistrierung ab (Konten dann nur per Admin/CLI).
+    return os.environ.get("ALLOW_REGISTRATION", "1") == "1"
 
 AUTH_THEME_CSS = r"""
 :root {
@@ -273,12 +279,13 @@ def setup():
                 error = "Benutzername existiert bereits."
             else:
                 new_user = db.execute(
-                    "SELECT id, username FROM users WHERE username = ?", (username_val,)
+                    "SELECT id, username, session_version FROM users WHERE username = ?", (username_val,)
                 ).fetchone()
                 session.clear()
                 session.permanent = True
                 session["user_id"] = new_user["id"]
                 session["username"] = new_user["username"]
+                session["sv"] = new_user["session_version"]
                 return redirect(url_for("notes.dashboard"))
 
     return render_template_string(
@@ -331,9 +338,10 @@ def login():
     if request.method == "POST":
         username_val = request.form.get("username", "").strip()
         password = request.form.get("password", "")
-        throttle_key = f"{request.remote_addr}|{username_val.lower()}"
+        ip = request.remote_addr or ""
+        pair_key = f"{ip}|{username_val.lower()}"
 
-        if login_blocked(throttle_key):
+        if login_pair_throttle.is_blocked(pair_key) or login_ip_throttle.is_blocked(ip):
             error = "Zu viele Fehlversuche. Bitte warte 15 Minuten und versuche es erneut."
             return _render_login(error, username_val)
 
@@ -341,13 +349,15 @@ def login():
 
         # Zu lange Eingaben werden nicht gehasht (DoS-Schutz) und zaehlen als Fehlversuch.
         if user and len(password) <= MAX_PASSWORD_LENGTH and check_password_hash(user["password_hash"], password):
-            clear_login_failures(throttle_key)
+            login_pair_throttle.clear(pair_key)
             session.clear()
             session.permanent = True
             session["user_id"] = user["id"]
             session["username"] = user["username"]
+            session["sv"] = user["session_version"]
             return redirect(url_for("notes.dashboard"))
-        record_login_failure(throttle_key)
+        login_pair_throttle.record(pair_key)
+        login_ip_throttle.record(ip)
         error = "Ungültige Zugangsdaten."
 
     return _render_login(error, username_val)
@@ -382,7 +392,7 @@ def _render_login(error, username_val):
                     <input id="password" name="password" type="password" placeholder="Passwort" required>
                     <button class="btn-save" type="submit">Anmelden</button>
                     <div class="auth-extra-actions">
-                        <a class="btn-secondary" href="{{ url_for('auth.register') }}">➕ Nutzerkonto erstellen</a>
+                        {% if registration_enabled %}<a class="btn-secondary" href="{{ url_for('auth.register') }}">➕ Nutzerkonto erstellen</a>{% endif %}
                         <a class="btn-secondary" href="{{ url_for('auth.forgot_password') }}">🔑 Passwort vergessen</a>
                     </div>
                 </form>
@@ -393,11 +403,14 @@ def _render_login(error, username_val):
         """,
         error=error,
         username_val=username_val,
+        registration_enabled=registration_enabled(),
     )
 
 
 @auth_bp.route("/register", methods=["GET", "POST"])
 def register():
+    if not registration_enabled():
+        abort(404)
     error = None
     username_val = ""
 
@@ -405,8 +418,11 @@ def register():
         username_val = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         password_confirm = request.form.get("password_confirm", "")
+        ip = request.remote_addr or ""
 
-        if len(username_val) < 3:
+        if register_throttle.is_blocked(ip):
+            error = "Zu viele Registrierungen von dieser Adresse. Bitte versuche es später erneut."
+        elif len(username_val) < 3:
             error = "Der Benutzername muss mindestens 3 Zeichen lang sein."
         elif len(password) > MAX_PASSWORD_LENGTH:
             error = f"Das Passwort darf höchstens {MAX_PASSWORD_LENGTH} Zeichen lang sein."
@@ -415,6 +431,8 @@ def register():
         elif password != password_confirm:
             error = "Die beiden Passwörter stimmen nicht überein."
         else:
+            # Gezaehlt wird vor dem Hashing, weil das der teure Schritt ist.
+            register_throttle.record(ip)
             db = get_db()
             try:
                 db.execute(
@@ -502,7 +520,7 @@ def forgot_password():
     )
 
 
-@auth_bp.route("/logout", methods=["GET", "POST"])
+@auth_bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
     session.clear()

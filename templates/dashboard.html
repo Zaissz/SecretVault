@@ -484,7 +484,9 @@
             display: block; text-align: center; margin-top: 10px; padding: 9px 12px;
             border-radius: 8px; border: 1px solid var(--danger); color: var(--danger);
             text-decoration: none; font-weight: 700; font-size: 0.9rem;
+            width: 100%; background: transparent; cursor: pointer; font-family: inherit;
         }
+        .logout-form { margin: 0; }
         .menu-logout:hover { background: var(--danger); color: #fff; }
 
         /* Modals */
@@ -1013,7 +1015,7 @@
                                 </form>
                             </div>
 
-                            <a class="menu-logout" href="/logout">Ausloggen</a>
+                            <form method="post" action="/logout" class="logout-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="menu-logout">Ausloggen</button></form>
                         </div>
                     </div>
                 </div>
