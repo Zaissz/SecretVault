@@ -10,7 +10,7 @@
   * Automatisches `/setup` beim allerersten Start zum Anlegen des Administrator-Accounts (wird danach automatisch gesperrt).
   * Registrierung, Login und Logout mit Passwort-Komplexitätsprüfung (10–128 Zeichen, Groß-/Kleinbuchstaben, Zahl, Sonderzeichen) und `scrypt`/`pbkdf2`-Hashing.
   * Passwort-Zurücksetzen nur über die Kommandozeile (`manage.py reset-password`), nicht über das Web.
-  * Login-Sperre nach 5 Fehlversuchen innerhalb von 15 Minuten (prozessintern, wird beim Neustart zurückgesetzt).
+  * Login-Sperre nach 5 Fehlversuchen innerhalb von 15 Minuten pro IP und Benutzername (prozessintern, thread-sicher, Speicher begrenzt; wird beim Neustart zurückgesetzt).
   * Durchgängiger CSRF-Schutz (`Flask-WTF`), `HttpOnly`- und `SameSite=Lax`-Session-Cookies.
 * **Ordner- & Berechtigungssystem**
   * Eigene Ordner anlegen, farblich einfärben und mit Emojis/Icons versehen.
@@ -19,11 +19,11 @@
 * **Notizen & Vollbild-Dokument-Editor**
   * Detail- und Kachelansicht im Dashboard inklusive Live-Suchfilter und rechter Schnellvorschau.
   * Vollbild-Editor mit Formatierungsleiste (Überschriften, Fett/Kursiv/Unterstrichen/Durchgestrichen, Listen, Ausrichtung, Text- & Hervorhebungsfarben, Rückgängig/Wiederholen), Größenumschalter (`Kompakt`, `Breit`, `Vollbild`) und Live-Wort-/Zeichenzähler.
-  * Notiz-Inhalte werden beim Speichern serverseitig bereinigt (Allowlist für Tags und Styles).
+  * Notiz-Inhalte werden beim Speichern serverseitig mit `nh3` bereinigt (Allowlist für Tags, Attribute und Inline-Style-Eigenschaften).
 * **Datei-Management & Vorschau**
   * Dateien direkt an Notizen anhängen oder in Ordner hochladen (bis 25 MB).
-  * Integrierte Direktvorschau für Bilder, PDFs und Text-/Code-Dateien sowie Download-Funktion.
-  * HTML- und SVG-Dateien werden nicht inline angezeigt. Vorschauen laufen mit strenger Content-Security-Policy und `nosniff`.
+  * Integrierte Direktvorschau für Bilder (PNG, JPG, GIF, WebP) und PDFs sowie Download-Funktion.
+  * Inline-Vorschau nur für diese Allowlist-Typen, mit strenger Content-Security-Policy und `nosniff`. Alle anderen Dateien (u. a. HTML, SVG, XML, JS, Text/Code) werden nur als Download ausgeliefert.
 * **Personalisierbares UI & Theming**
   * **Dark Mode** und **Light Mode**.
   * Frei einstellbarer **HSL-Farbton**, **Sättigung** und **Helligkeit / Pastell-Regler** inklusive Schnell-Presets.
@@ -38,11 +38,13 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 | Bereich | Änderung |
 | :--- | :--- |
 | Passwort-Reset | Kein Reset mehr über `/forgot-password`. Nur noch per CLI durch den Betreiber. |
-| Zugriffskontrolle | Notizen, Dateien und Ordner (inkl. `dashboard?folder=`) werden auf Besitz bzw. Freigabe geprüft (behebt IDOR). |
-| Stored XSS | Notiz-Inhalte werden beim Speichern bereinigt, bevor sie gerendert werden. |
-| Datei-Vorschau | HTML/SVG nicht inline. Strenge CSP und `X-Content-Type-Options: nosniff`. |
+| Zugriffskontrolle | Notizen, Dateien und Ordner (inkl. `dashboard?folder=`) werden auf Besitz bzw. Freigabe geprüft (behebt IDOR). Ordner löschen ist nur dem Besitzer erlaubt; Freigaben werden mitgelöscht, Notizen und Dateien bleiben erhalten. |
+| Upload-Zuordnung | Beim Hochladen werden `note_id` und `folder_id` beide geprüft, nicht nur eine. |
+| Stored XSS | Notiz-Inhalte werden beim Speichern mit `nh3` bereinigt (keine Skripte, Event-Handler, `javascript:`-Links, `url()` oder `expression()` in Styles). |
+| Datei-Vorschau | Inline nur für Bilder und PDF (Allowlist), sonst Download. Strenge CSP und `X-Content-Type-Options: nosniff`. |
 | Security-Header | `X-Frame-Options: SAMEORIGIN`, `nosniff` und Cookie-Flags global gesetzt. HSTS bei `USE_HTTPS=1`. |
-| Login-Schutz | Sperre nach 5 Fehlversuchen in 15 Minuten. |
+| Login-Schutz | Sperre nach 5 Fehlversuchen in 15 Minuten. `X-Forwarded-For` wird nur mit `TRUST_PROXY=1` ausgewertet. |
+| Passwort-Länge | Maximal 128 Zeichen bei Setup, Registrierung, Login und CLI-Reset. |
 | Upload-Limit | Maximal 25 MB pro Anfrage, auch für Avatare und Hintergründe. |
 | Konfiguration | `SECRET_KEY` ist Pflicht. Ohne Wert startet die App nicht. Keine Fallback-Secrets im Code. |
 | Repository | Entfernt: `db.py` (ungenutzter Code mit Default-Zugangsdaten), `config.py` (Netzwerkpfad, Fallback-Secret), Nutzerdaten unter `instance/`. |
@@ -53,6 +55,8 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 
 **Bekannte Einschränkungen:**
 * Die Login-Sperre wirkt nur innerhalb eines Prozesses. Bei mehreren Workern oder Neustarts wird sie nicht geteilt bzw. zurückgesetzt.
+* Passwörter mit mehr als 128 Zeichen, die vor dieser Änderung gesetzt wurden, funktionieren nicht mehr. Sie müssen per `manage.py reset-password` neu gesetzt werden.
+* Das Setup (`/setup`) läuft nur ohne Benutzer und wurde nicht separat getestet; es nutzt dieselbe Passwortprüfung wie die Registrierung.
 * Avatare und Hintergründe (`/avatar/`, `/bg-image/`) sind für jeden eingeloggten Benutzer lesbar.
 * Das Template `note_editor.html` nutzt noch `| safe`. Es wird von keiner Route verwendet.
 
@@ -61,7 +65,7 @@ Dieser Stand enthält eine Sicherheitsüberarbeitung. Die wichtigsten Änderunge
 ## 🗂️ Projektstruktur
 
 ```text
-Secret_Vault/
+SecretVault/
 ├── app.py                  # Flask-App, Konfiguration, CSRF-Schutz, Security-Header & Blueprint-Registrierung
 ├── database.py             # SQLite-Verbindung, Schema, Passwort-Regeln, Sanitizer, Login-Sperre
 ├── manage.py               # Kommandozeilen-Verwaltung (z. B. Passwort-Reset)
